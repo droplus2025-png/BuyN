@@ -696,3 +696,32 @@ test('import: a list of names only + a chosen category -> codes of that category
   assert.ok(a.sku.startsWith('3') && b.sku.startsWith('3') && a.sku !== b.sku);
   assert.deepEqual([a.qty, a.purchase_price, a.sale_price], [0, 0, 0]);
 });
+
+test('returning an external item: the user can file it (name, category, prices) and it goes to stock at the chosen values', async () => {
+  const w = await world();
+  const s = await w.owner.sale({ lines: [{ external: { name: 'بيب خاص', cost: '70', price: '90', qty: 2 } }] });
+  await w.owner.customerReturn({ invoice: s.invoice.id, lines: [{ originLineId: s.lines[0].id, qty: '1' }],
+    externalProducts: { [s.lines[0].id]: { name: 'بيب 20', cat: '4', purchasePrice: '65', salePrice: '95' } } });
+  const p = await w.owner.products.byName('بيب 20');
+  assert.ok(p.sku.startsWith('4')); assert.equal(p.qty, 1000); assert.equal(p.purchase_price, 650000); assert.equal(p.sale_price, 950000);
+  assert.equal(await w.owner.products.byName('بيب خاص'), null);
+  await assert.rejects(w.owner.customerReturn({ invoice: s.invoice.id, lines: [{ originLineId: s.lines[0].id, qty: '1' }], externalProducts: { [s.lines[0].id]: { name: '  ' } } }), (e) => e.code === 'NAME_REQUIRED');
+  assert.deepEqual(await w.owner.reports.integrityCheck(), []);
+});
+
+test('own code: owner and employee change THEIR code after proving the current one; the old code stops working', async () => {
+  const w = await world();
+  await rejects(w.auth.changeOwnCode(w.empS, 'wrong', 'abcd'), 'BAD_CURRENT_CODE');
+  await rejects(w.auth.changeOwnCode(w.empS, '5678', 'ab'), 'WEAK_CODE');
+  await rejects(w.auth.changeOwnCode(w.empS, '5678', '1234'), 'CODE_TAKEN');              // the owner's code
+  await w.auth.changeOwnCode(w.empS, '5678', 'nouveau');
+  await rejects(w.auth.login('5678'), 'BAD_CODE');
+  assert.equal((await w.auth.login('nouveau')).role, 'employee');
+  assert.equal((await w.auth.login('1234')).role, 'owner');                               // the owner is untouched
+  await w.auth.changeOwnCode(w.ownerS, '1234', 'patron-9');
+  await rejects(w.auth.login('1234'), 'BAD_CODE');
+  assert.equal((await w.auth.login('patron-9')).role, 'owner');
+  await w.auth.changeCode(w.ownerS, w.empS.userId, 'reset-emp');                          // the owner can also set an employee's code
+  assert.equal((await w.auth.login('reset-emp')).role, 'employee');
+  await rejects(w.auth.changeCode(w.empS, w.ownerS.userId, 'hack'), 'PERMISSION_DENIED'); // an employee can never set another account's code
+});

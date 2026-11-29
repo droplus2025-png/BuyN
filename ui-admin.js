@@ -4,6 +4,7 @@ import { APP_VERSION } from './version.js';
 import { renderInvoice } from './invoice-text.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import { renderSyncCard } from './ui-sync.js';
+import { openChangeCode } from './ui-login.js';
 
 const GROUPS = { sales: 'البيع', purchases: 'الشراء', returns: 'الإرجاع', money: 'المال والصندوق', stock: 'المخزون', other: 'أخرى' };
 
@@ -67,7 +68,7 @@ export async function renderAdmin(app) {
 
       <div class="card"><div class="grp" style="margin-top:0">الموظفون</div>
         ${emps.length ? emps.map((e) => `<div class="sw"><span>${esc(e.name)} ${e.active ? '' : '<span class="muted">(موقوف)</span>'}</span>
-          <span class="row"><button class="btn" data-perm="${e.id}">الصلاحيات</button><button class="btn" data-act="${e.id}" data-on="${e.active ? 1 : 0}">${e.active ? 'إيقاف' : 'تفعيل'}</button></span></div>`).join('')
+          <span class="row"><button class="btn" data-perm="${e.id}">الصلاحيات</button><button class="btn" data-code="${e.id}" data-nm="${esc(e.name)}">كلمة المرور</button><button class="btn" data-act="${e.id}" data-on="${e.active ? 1 : 0}">${e.active ? 'إيقاف' : 'تفعيل'}</button></span></div>`).join('')
           : '<div class="muted">لا يوجد موظفون بعد</div>'}
         <button class="btn" id="addEmp" style="margin-top:8px;width:100%">+ إضافة موظف</button></div>
 
@@ -192,12 +193,13 @@ export async function renderAdmin(app) {
         try { await auth.addEmployee(S, { name: m.querySelector('#n').value.trim() || 'موظف', code: m.querySelector('#c').value }); draw(); }
         catch (e) { m.querySelector('#err').textContent = errText(e); return false; }
       } }], onOpen: (m) => m.querySelector('#n').focus() });
-    $('#chCode').onclick = () => openModal({
-      title: 'كلمة مرور جديدة', html: `<input id="c" class="inp secret" type="text" placeholder="الكلمة الجديدة"><div class="err" id="err"></div>`,
+    $('#chCode').onclick = () => openChangeCode(app);
+    document.querySelectorAll('[data-code]').forEach((b) => b.addEventListener('click', () => openModal({
+      title: `كلمة مرور ${b.dataset.nm}`, html: `<div class="muted" style="font-size:.85rem">تُستبدل كلمة مروره فوراً (4 أحرف على الأقل). أعطه الكلمة الجديدة.</div><input id="c" class="inp secret" type="text" autocomplete="off" placeholder="الكلمة الجديدة"><div class="err" id="err"></div>`,
       buttons: [{ label: 'إلغاء' }, { label: 'حفظ', cls: 'gold', onClick: async (close, m) => {
-        try { await auth.changeCode(S, S.userId, m.querySelector('#c').value); toast('تم التغيير'); }
+        try { await auth.changeCode(S, b.dataset.code, m.querySelector('#c').value); toast('تم تغيير كلمة المرور'); }
         catch (e) { m.querySelector('#err').textContent = errText(e); return false; }
-      } }], onOpen: (m) => m.querySelector('#c').focus() });
+      } }], onOpen: (m) => m.querySelector('#c').focus() })));
     document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
       await auth.setEmployeeActive(S, b.dataset.act, b.dataset.on !== '1'); draw();
     }));

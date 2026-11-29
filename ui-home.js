@@ -1,4 +1,5 @@
 import { mount, $, esc, header, openModal } from './ui-core.js';
+import { openChangeCode } from './ui-login.js';
 
 // order = right column first, then left column (RTL), as in the reference screen
 const TILES = [
@@ -26,7 +27,7 @@ export function renderHome(app) {
     return `<button class="tile ${id === 'admin' ? 'admin' : ''}" data-id="${id}" ${off ? 'disabled' : ''}><div class="ico">${ico}</div><div><div class="t1">${ar}</div><div class="t2">${en}</div></div></button>`;
   };
   mount(`<div class="screen">
-    <div class="homehead"><img src="logo.png" alt=""><div><div class="name">${esc(app.cfg.store_name)}</div><div class="date">${esc(d)} <span class="yr">${year}</span></div></div><button class="btn homeout" id="out">خروج</button></div>
+    <div class="homehead"><img src="logo.png" alt=""><div><div class="name">${esc(app.cfg.store_name)}</div><div class="date">${esc(d)} <span class="yr">${year}</span></div></div><span class="homebtns">${owner ? '' : '<button class="btn" id="set">⚙️ الإعدادات</button>'}<button class="btn homeout" id="out">خروج</button></span></div>
     <div class="body">
       <div class="toprow">
         <button class="tile sell" data-id="sell" ${!p.sell && !owner ? 'disabled' : ''}><div class="ico">🛒</div><div><div class="t1">بيع بالفاتورة</div><div class="t2">اختيار المنتجات من المخزون</div></div></button>
@@ -43,6 +44,7 @@ export function renderHome(app) {
     if (LIVE[id]) app.go(...LIVE[id]); else app.go('soon', { title: [...TILES, INVOICES, ADMIN].find((t) => t[0] === id)?.[1] || 'قريباً' });
   }));
   $('#out').onclick = () => app.logout();
+  $('#set')?.addEventListener('click', () => openChangeCode(app));
   // one tile for both returns: ask which one (only the allowed ones are offered; a single one opens at once)
   function chooseReturn() {
     const opts = [['customer', 'إرجاع من زبون', p.return_customer], ['supplier', 'إرجاع للمورد', p.return_supplier]].filter(([, , ok]) => ok || owner);

@@ -17,7 +17,7 @@ export function toast(msg, bad = false, ms = 2200) {
 }
 
 const ERR = {
-  BAD_CODE: 'كلمة المرور غير صحيحة', WEAK_CODE: 'كلمة المرور قصيرة (4 أحرف على الأقل)', CODE_TAKEN: 'كلمة المرور مستعملة',
+  BAD_CODE: 'كلمة المرور غير صحيحة', BAD_CURRENT_CODE: 'كلمة المرور الحالية غير صحيحة', WEAK_CODE: 'كلمة المرور قصيرة (4 أحرف على الأقل)', CODE_TAKEN: 'كلمة المرور مستعملة',
   PERMISSION_DENIED: 'غير مسموح لحسابك', BELOW_COST: 'بيع بأقل من التكلفة', CUSTOMER_REQUIRED: 'الاسم والهاتف إلزاميان عند الدين',
   HOLD_FULL: 'يوجد 3 فواتير معلّقة: استدعِ إحداها أو احذفها أولاً', HOLD_EMPTY: 'السلة فارغة', LOGIN_LOCKED: 'محاولات خاطئة كثيرة، انتظر دقيقة ثم أعد المحاولة', NAME_REQUIRED: 'الاسم مطلوب', TRADE_REQUIRED: 'الحرفة مطلوبة', DUPLICATE_PHONE: 'هذا الرقم موجود في القائمة', NOT_FOUND: 'غير موجود', PHONE_REQUIRED: 'رقم الهاتف مطلوب (6 أرقام على الأقل)', OVERPAYMENT: 'المبلغ أكبر من المستحق',
   UNKNOWN_PRODUCT: 'منتج غير معروف', EMPTY_CART: 'السلة فارغة', PRODUCT_EXISTS: 'هذا المنتج موجود', SKU_TAKEN: 'هذا الرقم مستعمل',

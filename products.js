@@ -29,16 +29,25 @@ async function assertNameFree(tx, name, exceptId) {
 
 // An external (on-order) item that a customer brings back is now goods in the shop: it gets a product (or reuses the one with
 // the same name) so that its quantity enters the stock and its cost enters the value of the shop. Used by returns.js only.
-export async function productForReturnedExternal(ctx, tx, line) {
-  const found = (await tx.find('products', p => !p.deleted_at && nameKey(p.name) === nameKey(line.name)))[0];
-  if (found) return found.id;
-  const sku = await nextSku(tx, '0'), t = ctx.now().toISOString();
-  const p = await tx.insert('products', { id: ctx.ids(), sku, cat: catOf(sku), num: numOf(sku), name: String(line.name).trim(),
-    purchase_price: line.unit_cost, sale_price: Math.round(line.unit_price / 100) * 100,
+// `edit` (optional, chosen by the user when confirming the return): { name, cat, purchasePrice, salePrice }.
+// A product with the same name already in the stock is reused (its quantity grows; the other edits are not applied to it).
+// Returns { id, cost }: the cost of the returned pieces, used for the weighted cost of the stock.
+export async function productForReturnedExternal(ctx, tx, line, edit = {}) {
+  const name = String(edit.name ?? line.name ?? '').trim();
+  if (!name) fail('NAME_REQUIRED', 'Product name is required');
+  const cost = edit.purchasePrice != null && edit.purchasePrice !== '' ? parsePrice(edit.purchasePrice, 'purchase price') : line.unit_cost;
+  const found = (await tx.find('products', p => !p.deleted_at && nameKey(p.name) === nameKey(name)))[0];
+  if (found) return { id: found.id, cost };
+  const cat = String(edit.cat ?? '0');
+  if (!/^\d$/.test(cat)) fail('BAD_CATEGORY', 'Category must be one digit');
+  const sku = await nextSku(tx, cat), t = ctx.now().toISOString();
+  const sale = edit.salePrice != null && edit.salePrice !== '' ? parseSalePrice(edit.salePrice, 'sale price') : Math.round(line.unit_price / 100) * 100;
+  const p = await tx.insert('products', { id: ctx.ids(), sku, cat: catOf(sku), num: numOf(sku), name,
+    purchase_price: cost, sale_price: sale,
     qty: 0, deleted_at: null, origin_device: ctx.deviceId ?? null, created_at: t, updated_at: t });
   await reserveSku(ctx, tx, sku, p.id);
   await audit(ctx, tx, 'insert', 'products', p.id, null, p);
-  return p.id;
+  return { id: p.id, cost };
 }
 
 export function productsApi(ctx) {

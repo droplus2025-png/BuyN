@@ -110,6 +110,18 @@ export function createAuth({ store, now = () => new Date(), ids = () => globalTh
         await audit(who(session), tx, 'code_changed', 'app_users', userId);                // the code itself is never written anywhere
       });
     },
+    // owner or employee: changes the code of the logged-in account only, and only after the current code is given
+    async changeOwnCode(session, currentCode, newCode) {
+      checkCode(newCode);
+      return store.transaction(async (tx) => {
+        const salt = await getSalt(tx, ctx, false), me = await tx.get('app_users', session.userId);
+        if (!me || !me.active) fail('NOT_FOUND', 'Account not found');
+        const cur = String(currentCode ?? '');
+        if (me.code_hash !== await slowHash(salt, cur) && me.code_hash !== await sha256(salt + cur)) fail('BAD_CURRENT_CODE', 'The current code is wrong');
+        await tx.update('app_users', me.id, { code_hash: await uniqueHash(tx, newCode, salt, me.id), updated_at: now().toISOString() });
+        await audit(who(session), tx, 'code_changed', 'app_users', me.id);                  // the code itself is never written anywhere
+      });
+    },
     async setEmployeeActive(session, userId, active) {
       session.access.requireOwner();
       return store.transaction(async (tx) => {

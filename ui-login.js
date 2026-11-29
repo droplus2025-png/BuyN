@@ -1,4 +1,4 @@
-import { mount, $, toast, errText } from './ui-core.js';
+import { mount, $, toast, errText, openModal } from './ui-core.js';
 
 export function renderLogin(app) {
   mount(`<div class="screen"><div class="center">
@@ -16,6 +16,23 @@ export function renderLogin(app) {
   };
   $('#go').onclick = submit;
   $('#code').addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+}
+
+// Change MY password (owner: Administration; employee: the settings button of the home screen).
+export function openChangeCode(app) {
+  openModal({
+    title: 'تغيير كلمة المرور',
+    html: `<div class="lbl">كلمة المرور الحالية</div><input id="cur" class="inp secret" type="text" autocomplete="off">
+      <div class="lbl">كلمة المرور الجديدة (4 أحرف على الأقل)</div><input id="n1" class="inp secret" type="text" autocomplete="off">
+      <div class="lbl">أعد كتابة الجديدة</div><input id="n2" class="inp secret" type="text" autocomplete="off"><div class="err" id="err"></div>`,
+    buttons: [{ label: 'إلغاء' }, { label: 'حفظ', cls: 'gold', onClick: async (close, m) => {
+      const v = (s) => m.querySelector(s).value, err = m.querySelector('#err');
+      if (v('#n1') !== v('#n2')) { err.textContent = 'الكلمتان غير متطابقتين'; return false; }
+      try { await app.auth.changeOwnCode(app.session, v('#cur'), v('#n1')); toast('تم تغيير كلمة المرور'); }
+      catch (e) { err.textContent = errText(e); return false; }
+    } }],
+    onOpen: (m) => m.querySelector('#cur').focus(),
+  });
 }
 
 // first launch (the owner creates his password), or { replace: true }: a device of the test versions, whose owner must

@@ -3,6 +3,33 @@
 import { mount, $, esc, header, toast, errText, openModal, money, price4, qtyStr } from './ui-core.js';
 import { money as M } from './index.js';
 
+// External items brought back become goods in the stock: the user decides how they are filed (name, category, prices).
+function askExternal(app, items) {
+  const cats = app.cfg?.categories || {};
+  return new Promise((resolve) => openModal({
+    title: 'إدخال المنتج الخارجي إلى المخزون', tall: true,
+    html: `<div class="muted" style="font-size:.85rem">هذه المنتجات ستدخل المخزون وقيمة المحل. عدّل ما تريد، أو اتركها كما هي. إن وُجد في المخزون منتج بنفس الاسم تُضاف الكمية إليه ولا تُطبَّق بقية التعديلات.</div>
+      ${items.map((l, i) => `<div class="card" data-i="${i}">
+        <div class="lbl">الاسم</div><input class="inp n" value="${esc(l.name)}">
+        <div class="lbl">الصنف</div><select class="inp c">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<option value="${n}">${n}${cats[n] ? ' · ' + esc(cats[n]) : ''}</option>`).join('')}</select>
+        <div class="row"><div style="flex:1"><div class="lbl">سعر الشراء</div><input class="inp pa" inputmode="decimal" value="${M.fmtPrice(l.unit_cost)}"></div>
+        <div style="flex:1"><div class="lbl">سعر البيع</div><input class="inp av" inputmode="decimal" value="${M.fmtPrice(Math.round(l.unit_price / 100) * 100)}"></div></div>
+        <div class="muted" style="font-size:.8rem">الكمية الداخلة: ${qtyStr(l.qty)}</div></div>`).join('')}
+      <div class="err" id="xerr"></div>`,
+    buttons: [{ label: 'إلغاء', onClick: () => { resolve(null); } }, { label: 'تأكيد وإدخال للمخزون', cls: 'gold', onClick: (close, m) => {
+      const out = {};
+      for (const [i, l] of items.entries()) {
+        const c = m.querySelector(`[data-i="${i}"]`), name = c.querySelector('.n').value.trim();
+        if (!name) { m.querySelector('#xerr').textContent = 'اسم المنتج مطلوب'; return false; }
+        try { M.parsePrice(c.querySelector('.pa').value, 'purchase price'); M.parseScaled(c.querySelector('.av').value, 2, 'sale price'); }
+        catch (e) { m.querySelector('#xerr').textContent = errText(e); return false; }
+        out[l.originLineId] = { name, cat: c.querySelector('.c').value, purchasePrice: c.querySelector('.pa').value, salePrice: c.querySelector('.av').value };
+      }
+      resolve(out);
+    } }],
+  }));
+}
+
 export async function renderReturn(app, { mode = 'customer' } = {}) {
   const eng = app.engine, cust = mode === 'customer';
   const pc = document.body.classList.contains('pcmode');      // computer: invoice list | return form side by side
@@ -80,9 +107,12 @@ export async function renderReturn(app, { mode = 'customer' } = {}) {
         lines.push({ originLineId: l.id, qty: ret[l.id] });
       }
       if (!lines.length) return;
+      let externalProducts;
+      const ext = cust ? lines.map((x) => ({ ...d.lines.find((l) => l.id === x.originLineId), originLineId: x.originLineId, qty: M.parseQty(x.qty) })).filter((l) => l.kind === 'external') : [];
+      if (ext.length) { externalProducts = await askExternal(app, ext); if (!externalProducts) return; }      // cancelled: nothing is posted
       $('#go').disabled = true;
       try {
-        const r = await (cust ? eng.customerReturn : eng.supplierReturn)({ invoice: d.invoice.id, lines });
+        const r = await (cust ? eng.customerReturn : eng.supplierReturn)({ invoice: d.invoice.id, lines, externalProducts });
         const msg = await eng.share.invoiceMessage(r.invoice.invoice_no).catch(() => null);
         done(r, msg); await open(id);
       } catch (e) {
