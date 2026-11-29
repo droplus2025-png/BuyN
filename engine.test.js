@@ -670,3 +670,29 @@ test('purchase: supplier is optional when fully paid, required for a debt', asyn
   assert.equal(d.invoice.credit_amount, 100);
   assert.deepEqual(await w.owner.reports.integrityCheck(), []);
 });
+
+test('returning an EXTERNAL item: the money goes back AND the item enters the stock and the shop value', async () => {
+  const w = await world();
+  const cash0 = await w.owner.reports.cashBalance(), v0 = (await w.owner.reports.storeValue()).store_value;
+  const s = await w.owner.sale({ lines: [{ external: { name: 'بيب خاص', cost: '70', price: '90', qty: 2 } }] });
+  assert.equal(await w.owner.reports.cashBalance(), cash0 + 18000 - 14000);            // +180 sale, -140 cost
+  const line = s.lines[0];
+  await w.owner.customerReturn({ invoice: s.invoice.id, lines: [{ originLineId: line.id, qty: '1' }] });
+  assert.equal(await w.owner.reports.cashBalance(), cash0 + 18000 - 14000 - 9000);     // -90 refunded
+  const p = await w.owner.products.byName('بيب خاص');
+  assert.ok(p); assert.equal(p.qty, 1000); assert.equal(p.purchase_price, 700000);     // 1 piece back in stock at its real cost
+  const v1 = (await w.owner.reports.storeValue()).store_value;
+  assert.equal(v1 - v0, 2000);                                                         // -50 cash +70 stock = +20 = the profit of the piece that stayed sold
+  assert.deepEqual(await w.owner.reports.integrityCheck(), []);
+  await w.owner.customerReturn({ invoice: s.invoice.id, lines: [{ originLineId: line.id, qty: '1' }] });   // the second piece: reuses the same product
+  assert.equal((await w.owner.products.byName('بيب خاص')).qty, 2000);
+});
+
+test('import: a list of names only + a chosen category -> codes of that category, prices and quantity 0', async () => {
+  const w = await world();
+  const r = await w.owner.products.import([{ name: 'مفتاح', cat: '3', purchasePrice: '0', salePrice: '0', qty: '0' }, { name: 'مسمار', cat: '3', purchasePrice: '0', salePrice: '0', qty: '0' }, { name: 'مفتاح', cat: '3' }]);
+  assert.equal(r.created, 2); assert.equal(r.skipped.length, 1);
+  const a = await w.owner.products.byName('مفتاح'), b = await w.owner.products.byName('مسمار');
+  assert.ok(a.sku.startsWith('3') && b.sku.startsWith('3') && a.sku !== b.sku);
+  assert.deepEqual([a.qty, a.purchase_price, a.sale_price], [0, 0, 0]);
+});

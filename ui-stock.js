@@ -86,22 +86,37 @@ export async function renderStock(app) {
 
   $('#add')?.addEventListener('click', () => openProductForm(app, { onDone: load }));
 
+  // Paste from Excel. ONE column (names only) is enough: the category is chosen here, prices and quantity are 0.
+  // Several columns still work: code ; name ; purchase price ; sale price ; quantity (a missing code takes the chosen category).
   $('#paste')?.addEventListener('click', () => openModal({
     title: 'لصق من Excel', tall: true,
-    html: `<div class="muted" style="font-size:.85rem">الأعمدة بالترتيب: الرقم ← المنتج ← سعر الشراء ← سعر البيع ← الكمية. الفاصل: Tab (من Excel) أو ;<br>الأسطر الفارغة تُتجاهل، والمكرر يبقى مرة واحدة. (ملف التصدير يُعاد استيراده كما هو.)</div>
-      <textarea id="ta" class="inp" rows="7" dir="ltr" placeholder="1;Marteau;30;40;5"></textarea><div class="err" id="err"></div>`,
+    html: `<div class="muted" style="font-size:.85rem">الصق عمود أسماء المنتجات فقط من Excel. سعر الشراء وسعر البيع والكمية = 0 تلقائياً، وتُعدَّل لاحقاً.<br>الأسطر الفارغة تُتجاهل، والمكرر يبقى مرة واحدة.</div>
+      <div class="lbl">الصنف (إلزامي)</div>
+      <select id="cat" class="inp"><option value="">— اختر الصنف —</option>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<option value="${n}">${n}${(app.cfg?.categories || {})[n] ? ' · ' + esc(app.cfg.categories[n]) : ''}</option>`).join('')}</select>
+      <textarea id="ta" class="inp" rows="7" dir="auto" placeholder="الصق هنا…"></textarea>
+      <div class="muted" id="cnt" style="font-size:.8rem"></div><div class="err" id="err"></div>
+      <div class="muted" style="font-size:.78rem">متقدم: يمكن لصق 5 أعمدة (الرقم ← المنتج ← الشراء ← البيع ← الكمية)، وملف التصدير يُعاد استيراده كما هو.</div>`,
     buttons: [{ label: 'إلغاء' }, { label: 'استيراد', cls: 'gold', onClick: async (close, m) => {
-      const rows = [];
+      const cat = m.querySelector('#cat').value, rows = [];
       for (const line of m.querySelector('#ta').value.split('\n')) {
-        const c = line.split(/\t|;/).map((x) => x.trim());
-        if (c.length < 2 || !c[1]) continue;
-        if (c[0] && !/^\d+$/.test(c[0])) continue;                      // header line
-        rows.push({ sku: c[0] || undefined, name: c[1], purchasePrice: c[2] || '0', salePrice: c[3] || '0', qty: c[4] || '0' });
+        const c = line.replace(/\r/g, '').split(/\t|;/).map((x) => x.trim());
+        while (c.length > 1 && !c[c.length - 1]) c.pop();                                                                    // trailing empty cells
+        if (!c[0] && !c[1]) continue;
+        if (c.length === 1) { rows.push({ name: c[0], cat, purchasePrice: '0', salePrice: '0', qty: '0' }); continue; }       // names only
+        if (!c[1]) continue;
+        if (c[0] && !/^\d+$/.test(c[0])) continue;                                                                           // header line
+        rows.push({ sku: c[0] || undefined, name: c[1], cat, purchasePrice: c[2] || '0', salePrice: c[3] || '0', qty: c[4] || '0' });
       }
+      if (!rows.length) { m.querySelector('#err').textContent = 'الصق أسماء المنتجات أولاً'; return false; }
+      if (!cat && rows.some((r) => !r.sku)) { m.querySelector('#err').textContent = 'اختر الصنف أولاً'; return false; }
       try { const r = await eng.products.import(rows); toast(`أُضيف ${r.created} · تُجوهل ${r.skipped.length}`, false, 3500); load(); }
       catch (e) { m.querySelector('#err').textContent = errText(e); return false; }
     } }],
-    onOpen: (m) => m.querySelector('#ta').focus(),
+    onOpen: (m) => {
+      const ta = m.querySelector('#ta'), cnt = m.querySelector('#cnt');
+      ta.addEventListener('input', () => { const n = ta.value.split('\n').filter((l) => l.trim()).length; cnt.textContent = n ? `${n} سطر` : ''; });
+      ta.focus();
+    },
   }));
 
   // ---- CSV for Excel (UTF-8 with BOM so Arabic names display correctly)

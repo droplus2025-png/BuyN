@@ -3,6 +3,7 @@
 import { fail } from './errors.js';
 import { parseQty, lineCents } from './money.js';
 import { postInvoice, remainingDebt } from './post.js';
+import { productForReturnedExternal } from './products.js';
 
 async function loadParent(tx, ref, allowed) {
   const inv = (await tx.find('invoices', i => i.id === ref || i.invoice_no === ref))[0];
@@ -40,11 +41,13 @@ export function returnsApi(ctx) {
       return store.transaction(async (tx) => {
         const parent = await loadParent(tx, input.invoice, ['sale', 'quick_sale', 'quick_detail']);
         const lines = await buildReturnLines(tx, parent, input);
+        const ext = new Set();                                   // external items come back as goods: they enter the stock (and the shop value)
+        for (let i = 0; i < lines.length; i++) if (lines[i].kind === 'external') { lines[i].product_id = await productForReturnedExternal(ctx, tx, lines[i]); lines[i].kind = 'product'; ext.add(i); }
         const total = lines.reduce((a, l) => a + lineCents(l.qty, l.unit_price), 0);
         const costTotal = lines.reduce((a, l) => a + lineCents(l.qty, l.unit_cost), 0);
         const open = await remainingDebt(tx, parent);
         const credit = Math.min(total, open), refund = total - credit;
-        const stock = lines.map((l, i) => l.kind === 'product' ? { line: i, product_id: l.product_id, reason: 'return_customer', qty_delta: l.qty } : null).filter(Boolean);
+        const stock = lines.map((l, i) => l.kind === 'product' ? { line: i, product_id: l.product_id, reason: 'return_customer', qty_delta: l.qty, ...(ext.has(i) ? { unit_cost: l.unit_cost } : {}) } : null).filter(Boolean);
         const res = await postInvoice(ctx, tx, {
           type: 'return_customer', customer_id: parent.customer_id, parent_invoice_id: parent.id,
           total, paid: refund, credit_amount: credit, cash_effect: -refund,

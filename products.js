@@ -27,6 +27,20 @@ async function assertNameFree(tx, name, exceptId) {
   if (dup) fail('PRODUCT_EXISTS', 'هذا المنتج موجود', { sku: dup.sku, name: dup.name });
 }
 
+// An external (on-order) item that a customer brings back is now goods in the shop: it gets a product (or reuses the one with
+// the same name) so that its quantity enters the stock and its cost enters the value of the shop. Used by returns.js only.
+export async function productForReturnedExternal(ctx, tx, line) {
+  const found = (await tx.find('products', p => !p.deleted_at && nameKey(p.name) === nameKey(line.name)))[0];
+  if (found) return found.id;
+  const sku = await nextSku(tx, '0'), t = ctx.now().toISOString();
+  const p = await tx.insert('products', { id: ctx.ids(), sku, cat: catOf(sku), num: numOf(sku), name: String(line.name).trim(),
+    purchase_price: line.unit_cost, sale_price: Math.round(line.unit_price / 100) * 100,
+    qty: 0, deleted_at: null, origin_device: ctx.deviceId ?? null, created_at: t, updated_at: t });
+  await reserveSku(ctx, tx, sku, p.id);
+  await audit(ctx, tx, 'insert', 'products', p.id, null, p);
+  return p.id;
+}
+
 export function productsApi(ctx) {
   const { store } = ctx;
   return {

@@ -32,7 +32,7 @@ export async function applyMovement(ctx, tx, m) {
   const p = await tx.get('products', m.product_id);
   if (!p) fail('UNKNOWN_PRODUCT', 'Unknown product', { product_id: m.product_id });
   let cost = p.purchase_price;
-  if (INCOMING.has(m.reason)) {
+  if (INCOMING.has(m.reason) || (m.reason === 'return_customer' && m.unit_cost != null)) {      // a returned external item comes with its real cost
     if (!(m.qty_delta > 0) || m.unit_cost == null) fail('BAD_MOVEMENT', 'Incoming stock needs a positive quantity and a cost');
     cost = wac(p.qty, p.purchase_price, m.qty_delta, m.unit_cost);
   }
