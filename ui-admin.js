@@ -3,6 +3,7 @@ import { mount, $, esc, header, toast, errText, openModal, confirmBox, money, qt
 import { APP_VERSION } from './version.js';
 import { renderInvoice } from './invoice-text.js';
 import { DEFAULT_SETTINGS } from './settings.js';
+import { renderSyncCard } from './ui-sync.js';
 
 const GROUPS = { sales: 'البيع', purchases: 'الشراء', returns: 'الإرجاع', money: 'المال والصندوق', stock: 'المخزون', other: 'أخرى' };
 
@@ -70,6 +71,8 @@ export async function renderAdmin(app) {
           : '<div class="muted">لا يوجد موظفون بعد</div>'}
         <button class="btn" id="addEmp" style="margin-top:8px;width:100%">+ إضافة موظف</button></div>
 
+      <div class="card" id="syncCard"></div>
+
       <div class="card"><div class="grp" style="margin-top:0">النسخ الاحتياطي</div>
         <div class="kv"><span>آخر نسخة</span><b style="color:${last && (Date.now() - new Date(last)) < 3 * 864e5 ? 'var(--ok)' : 'var(--amber)'}">${last ? new Date(last).toLocaleString('ar-MA-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'لم تُحفظ أي نسخة'}</b></div>
         <div class="row" style="margin-top:8px"><button class="btn gold" id="export" style="flex:1">⬇ حفظ نسخة احتياطية</button>
@@ -99,6 +102,8 @@ export async function renderAdmin(app) {
         <div class="kv"><span>إصدار البرنامج</span><b>${APP_VERSION}</b></div>
         <button class="btn red" id="reset" style="margin-top:8px;width:100%">تصفير العمليات (للتجارب) — يُبقي المنتجات والمخزون</button>
         <button class="btn red" id="resetStock" style="margin-top:8px;width:100%">تصفير المخزون — يحذف كل المنتجات لإعادة استيرادها من Excel</button></div>`;
+
+    if (app.sync) renderSyncCard(app, $('#syncCard'));
 
     // ---- invoice template editor with live preview
     const readTpl = () => {

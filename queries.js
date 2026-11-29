@@ -18,7 +18,27 @@ const detailedSet = async (tx) => new Set((await tx.find('invoices', i => i.type
 export async function integrityProblems(tx) {
   const problems = [];
   const movs = await tx.all('stock_movements');
-  for (const p of await tx.all('products')) {
+  const products = await tx.all('products');
+  const productIds = new Set(products.map(p => p.id));
+  const invoices = await tx.all('invoices');
+  const invoiceIds = new Set(invoices.map(i => i.id));
+  const lineIds = new Set((await tx.all('invoice_lines')).map(l => l.id));
+  for (const m of movs) {
+    if (!productIds.has(m.product_id)) problems.push({ check: 'orphan_stock_movement', ref: m.id, detail: `unknown product ${m.product_id}` });
+    if (m.invoice_id && !invoiceIds.has(m.invoice_id)) problems.push({ check: 'orphan_stock_invoice', ref: m.id, detail: `unknown invoice ${m.invoice_id}` });
+    if (m.line_id && !lineIds.has(m.line_id)) problems.push({ check: 'orphan_stock_line', ref: m.id, detail: `unknown invoice line ${m.line_id}` });
+  }
+  for (const l of await tx.all('invoice_lines')) {
+    if (!invoiceIds.has(l.invoice_id)) problems.push({ check: 'orphan_invoice_line', ref: l.id, detail: `unknown invoice ${l.invoice_id}` });
+    if (l.product_id && !productIds.has(l.product_id)) problems.push({ check: 'orphan_line_product', ref: l.id, detail: `unknown product ${l.product_id}` });
+  }
+  for (const table of ['cash_ledger', 'debt_ledger']) for (const row of await tx.all(table)) {
+    if (row.invoice_id && !invoiceIds.has(row.invoice_id)) problems.push({ check: `orphan_${table}`, ref: row.id, detail: `unknown invoice ${row.invoice_id}` });
+  }
+  for (const row of await tx.all('invoice_settlements')) {
+    if (!invoiceIds.has(row.source_invoice_id) || !invoiceIds.has(row.target_invoice_id)) problems.push({ check: 'orphan_settlement', ref: row.id, detail: 'unknown source or target invoice' });
+  }
+  for (const p of products) {
     const s = movs.filter(m => m.product_id === p.id).reduce((a, m) => a + m.qty_delta, 0);
     if (s !== p.qty) problems.push({ check: 'product_qty', ref: p.sku, detail: `cache=${p.qty} ledger=${s}` });
   }
@@ -44,7 +64,26 @@ async function detailCustomers(tx) {
 export function queriesApi(ctx) {
   const { store } = ctx;
   // reading invoices is needed by sales, returns, debts and the details of quick sales: any of these rights is enough
-  const seeInvoices = () => { if (!['view_invoices', 'quick_sale', 'return_customer', 'return_supplier', 'collect_debt', 'pay_supplier', 'expense', 'cash_count'].some((k) => ctx.access.can(k))) seeInvoices(); };
+  const seeInvoices = () => {
+    if (!['view_invoices', 'sell', 'quick_sale', 'purchase', 'return_customer', 'return_supplier', 'collect_debt', 'pay_supplier'].some((k) => ctx.access.can(k))) {
+      ctx.access.require('view_invoices');
+    }
+  };
+  const seeCustomers = () => {
+    if (!['view_invoices', 'sell', 'quick_sale', 'return_customer', 'collect_debt'].some((k) => ctx.access.can(k))) ctx.access.require('view_invoices');
+  };
+  const seeSuppliers = () => {
+    if (!['view_invoices', 'purchase', 'return_supplier', 'pay_supplier'].some((k) => ctx.access.can(k))) ctx.access.require('view_invoices');
+  };
+  const seePartyInvoices = (party) => {
+    if (party?.customer_id) { if (!['view_invoices', 'sell', 'quick_sale', 'return_customer', 'collect_debt'].some((k) => ctx.access.can(k))) ctx.access.require('view_invoices'); }
+    else if (party?.supplier_id) { if (!['view_invoices', 'purchase', 'return_supplier', 'pay_supplier'].some((k) => ctx.access.can(k))) ctx.access.require('view_invoices'); }
+    else ctx.access.require('view_invoices');
+  };
+  const canReadInvoiceType = (type) => {
+    const keys = { sale: ['view_invoices', 'sell'], quick_sale: ['view_invoices', 'quick_sale'], quick_detail: ['view_invoices', 'quick_sale'], purchase: ['view_invoices', 'purchase'], return_customer: ['view_invoices', 'return_customer'], return_supplier: ['view_invoices', 'return_supplier'], expense: ['view_invoices', 'expense'], collect: ['view_invoices', 'collect_debt'], pay_supplier: ['view_invoices', 'pay_supplier'], opening_debt_customer: ['view_invoices', 'add_previous_debt'], opening_debt_supplier: ['view_invoices', 'add_previous_debt'], deposit: ['view_invoices', 'cash_deposit_withdraw'], withdrawal: ['view_invoices', 'cash_deposit_withdraw'], cash_adjustment: ['view_invoices', 'cash_count'] };
+    return (keys[type] || ['view_invoices']).some((k) => ctx.access.can(k));
+  };
   const ownerRead = async (fn) => { ctx.access.requireOwner(); return store.transaction(fn); };
   return {
     cashBalance: () => ownerRead(cashBalance),
@@ -60,22 +99,22 @@ export function queriesApi(ctx) {
       return { cash, stock, customer_debts, supplier_dues, store_value: cash + stock + customer_debts - supplier_dues };
     }),
 
-    customers: () => store.transaction(async (tx) => {
+    customers: () => { seeCustomers(); return store.transaction(async (tx) => {
       const rows = await tx.all('customers');
       return Promise.all(rows.map(async c => ({ ...c, balance: await partyBalance(tx, 'customer_id', c.id) })));
-    }),
-    suppliers: () => store.transaction(async (tx) => {
+    }); },
+    suppliers: () => { seeSuppliers(); return store.transaction(async (tx) => {
       const rows = await tx.all('suppliers');
       return Promise.all(rows.map(async s => ({ ...s, balance: await partyBalance(tx, 'supplier_id', s.id) })));
-    }),
-    openInvoices: (party) => store.transaction(async (tx) => (await openInvoices(tx, party)).map(o => ({ ...o.invoice, remaining: o.remaining }))),
+    }); },
+    openInvoices: (party) => { seePartyInvoices(party); return store.transaction(async (tx) => (await openInvoices(tx, party)).map(o => ({ ...o.invoice, remaining: o.remaining }))); },
 
     // archive: one row per invoice; cost and profit hidden if the account may not see them
     async invoices({ type, customerId, supplierId, limit = 200 } = {}) {
       seeInvoices();
       return store.transaction(async (tx) => {
         const dc = await detailCustomers(tx);
-        let rows = await tx.find('invoices', i => i.type !== 'quick_detail' && (!type || i.type === type) && (!customerId || (i.customer_id || dc.get(i.id)) === customerId) && (!supplierId || i.supplier_id === supplierId));
+        let rows = await tx.find('invoices', i => i.type !== 'quick_detail' && canReadInvoiceType(i.type) && (!type || i.type === type) && (!customerId || (i.customer_id || dc.get(i.id)) === customerId) && (!supplierId || i.supplier_id === supplierId));
         rows = rows.sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
         const detailed = await detailedSet(tx);
         return rows.map(i => ({ ...strip(ctx, i), has_detail: detailed.has(i.id) }));
@@ -91,7 +130,7 @@ export function queriesApi(ctx) {
         const parties = new Map([...(await tx.all('customers')), ...(await tx.all('suppliers'))].map(p => [p.id, p]));
         const rows = [];
         const detailed = await detailedSet(tx), dc = await detailCustomers(tx);
-        for (const i of (await tx.find('invoices', x => x.type !== 'quick_detail' && (!types || types.includes(x.type)))).sort((a, b) => b.created_at.localeCompare(a.created_at))) {
+        for (const i of (await tx.find('invoices', x => x.type !== 'quick_detail' && canReadInvoiceType(x.type) && (!types || types.includes(x.type)))).sort((a, b) => b.created_at.localeCompare(a.created_at))) {
           const p = parties.get(i.customer_id || dc.get(i.id) || i.supplier_id);
           const hit = !t || i.invoice_no.includes(t) || (p && (p.name.toLowerCase().includes(t) || nums.some((n) => p.phone_norm.includes(n))));
           if (hit) rows.push({ ...strip(ctx, i), party_name: p?.name ?? null, party_phone: p?.phone ?? null, has_detail: detailed.has(i.id) });
@@ -105,6 +144,7 @@ export function queriesApi(ctx) {
       return store.transaction(async (tx) => {
         const inv = (await tx.find('invoices', i => i.id === idOrNo || i.invoice_no === idOrNo))[0];
         if (!inv) return null;
+        if (!canReadInvoiceType(inv.type)) ctx.access.require('view_invoices');
         const detail = inv.type === 'quick_sale' ? (await tx.find('invoices', d => d.type === 'quick_detail' && d.parent_invoice_id === inv.id))[0] : null;
         const eff = detail || inv;                                   // a detailed quick sale shows (and returns) its product lines
         const lines = (await tx.find('invoice_lines', l => l.invoice_id === eff.id)).sort((a, b) => a.line_no - b.line_no);
@@ -133,7 +173,7 @@ export function queriesApi(ctx) {
       seeInvoices();
       return store.transaction(async (tx) => {
         const dc = await detailCustomers(tx);
-        const rows = (await tx.find('invoices', i => i.type !== 'quick_detail' && (customer_id ? (i.customer_id || dc.get(i.id)) === customer_id : i.supplier_id === supplier_id)))
+        const rows = (await tx.find('invoices', i => i.type !== 'quick_detail' && canReadInvoiceType(i.type) && (customer_id ? (i.customer_id || dc.get(i.id)) === customer_id : i.supplier_id === supplier_id)))
           .sort((a, b) => b.created_at.localeCompare(a.created_at));
         const out = [];
         for (const i of rows) out.push({ ...strip(ctx, i), remaining: await remainingDebt(tx, i) });

@@ -6,6 +6,8 @@ import { fail } from './errors.js';
 
 export function adminApi(ctx) {
   const { store } = ctx;
+  // a linked secondary device never resets or restores: only the main device does, and every other device then follows it
+  const mainOnly = () => { if (!ctx.mainOnly()) fail('MAIN_DEVICE_ONLY', 'Only the main device can do this'); };
   return {
     // owner: the whole database as one file (the date of the last backup is remembered)
     async backup() {
@@ -22,7 +24,7 @@ export function adminApi(ctx) {
     verifyBackup: (file) => { ctx.access.requireOwner(); return verifyBackup(file); },
     // replaces EVERYTHING by the content of a verified backup. The caller must log in again afterwards.
     async restoreBackup(file) {
-      ctx.access.requireOwner();
+      ctx.access.requireOwner(); mainOnly();
       const v = await verifyBackup(file);
       if (!v.ok) fail('BACKUP_CORRUPT', 'The backup file does not add up and was refused', { problems: v.problems.slice(0, 5) });
       await store.replaceAll(file.state);
@@ -32,7 +34,7 @@ export function adminApi(ctx) {
     // owner: empties the whole stock (products, quantities, prices history) and frees the SKU numbers, so a list kept in Excel
     // can be imported again with the same numbers. Refused while invoices still point to products (reset the operations first).
     async resetStock() {
-      ctx.access.requireOwner();
+      ctx.access.requireOwner(); mainOnly();
       return store.transaction(async (tx) => {
         if ((await tx.all('invoice_lines')).some((l) => l.product_id)) fail('STOCK_HAS_HISTORY', 'توجد فواتير مرتبطة بالمنتجات: صفّر العمليات أولاً');
         const n = (await tx.find('products', (p) => !p.deleted_at)).length;
@@ -42,7 +44,7 @@ export function adminApi(ctx) {
       }, { allowReset: true });
     },
     async resetOperations() {
-      ctx.access.requireOwner();
+      ctx.access.requireOwner(); mainOnly();
       return store.transaction(async (tx) => {
         const keep = (await tx.find('products', p => p.qty > 0 && !p.deleted_at)).map(p => ({ id: p.id, qty: p.qty, cost: p.purchase_price }));
         for (const t of ['invoice_settlements', 'debt_ledger', 'cash_ledger', 'stock_movements', 'price_history',

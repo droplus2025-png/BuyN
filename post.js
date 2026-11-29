@@ -52,7 +52,7 @@ export async function postInvoice(ctx, tx, d) {
   const nos = (await tx.all('invoices')).map(i => i.invoice_no);
   const tz = await getSetting(tx, 'timezone', 'Africa/Casablanca');
   const invoice = {
-    id: ctx.ids(), invoice_no: uniqueInvoiceNo(nos, d.invoice_no || nextInvoiceNo(nos, t, tz)), type: d.type,
+    id: ctx.ids(), invoice_no: d.type === 'quick_detail' ? d.invoice_no : uniqueInvoiceNo(nos, d.invoice_no || nextInvoiceNo(nos, t, tz)), type: d.type,
     created_at: t.toISOString(), user_id: ctx.userId ?? null, device_id: ctx.deviceId ?? null,
     customer_id: d.customer_id ?? null, supplier_id: d.supplier_id ?? null, parent_invoice_id: d.parent_invoice_id ?? null,
     total: d.total, paid: d.paid, credit_amount: d.credit_amount, cash_effect: d.cash_effect,
@@ -80,6 +80,14 @@ export async function postInvoice(ctx, tx, d) {
     target_invoice_id: s.target_invoice_id, amount: s.amount, kind: s.kind, created_at: t.toISOString() });
 
   const targets = (d.settlements || []).map(s => s.target_invoice_id);
+  // Every posted financial operation gets a sealed audit entry in the SAME transaction.
+  // This makes sales, purchases, returns, expenses, payments and cash adjustments traceable.
+  await audit(ctx, tx, 'invoice_posted', 'invoices', invoice.id, null, {
+    invoice_no: invoice.invoice_no, type: invoice.type, total: invoice.total, paid: invoice.paid,
+    credit_amount: invoice.credit_amount, cash_effect: invoice.cash_effect,
+    customer_id: invoice.customer_id, supplier_id: invoice.supplier_id,
+    line_count: lines.length, user_id: invoice.user_id, device_id: invoice.device_id,
+  });
   tx.beforeCommit(async (tx2) => { await checkInvoice(tx2, invoice.id); for (const id of targets) await checkInvoice(tx2, id); });
   return { invoice, lines };
 }

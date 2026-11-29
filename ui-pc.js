@@ -7,7 +7,7 @@ import { $, esc, toast, errText, openModal, confirmBox, showStrip, money, price4
 import { openExternal } from './ui-external.js';
 import { money as M } from './index.js';
 import { beep } from './beep.js';
-import { parseExpr, termsToLines } from './calc.js';
+import { parseExpr, termsToLines, evaluateArithmetic } from './calc.js';
 
 const MENU = [['home', 'الرئيسية'], ['invoices', 'فواتير'], ['purchase', 'شراء'], ['expenses', 'مصاريف'], ['customers', 'ديون الزبناء'], ['suppliers', 'مستحقات الموردين'],
   ['custret', 'ارجاع من زبون'], ['supret', 'ارجاع للمورد'], ['stock', 'المخزون'], ['cash', 'الصندوق'], ['craftsmen', 'الحرفيين'], ['admin', 'الاعدادات و التقارير'], ['logout', 'خروج']];
@@ -39,11 +39,7 @@ export function ensureShell(app, active) {
   return $('#work');
 }
 
-function evalCalc(src) {
-  const e = src.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/(\d+\.?\d*)%/g, '($1/100)');
-  if (!e || !/^[\d+\-*/.() ]+$/.test(e)) return null;
-  try { const v = Function(`"use strict";return (${e})`)(); return Number.isFinite(v) ? Math.round(v * 1e6) / 1e6 : null; } catch { return null; }
-}
+function evalCalc(src) { return evaluateArithmetic(src); }
 
 export async function renderPc(app) {
   const eng = app.engine, cur = String(app.cfg?.currency || '').toLowerCase();

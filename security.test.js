@@ -89,3 +89,29 @@ test('every employee has his own password; the password decides the role; an emp
   const who = store.export().audit_log.filter((r) => r.action === 'login').map((r) => r.user_id);
   assert.ok(who.includes(sara.userId) && who.includes(omar.userId));                // the log says WHO signed in
 });
+
+test('financial postings are included in the sealed audit trail', async () => {
+  const { store, auth, now } = setup();
+  const ownerS = await auth.setupOwner({ name: 'Owner', code: '1234' });
+  const owner = createEngine({ store, session: ownerS, now });
+  await owner.settings.init();
+  await owner.quickSale('12');
+  const posted = store.export().audit_log.filter((r) => r.action === 'invoice_posted');
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].entity, 'invoices');
+  assert.equal(posted[0].new_data.total, 1200);
+  assert.deepEqual(await owner.reports.integrityCheck(), []);
+});
+
+test('invoice reads are denied cleanly when employee has no invoice-related permission', async () => {
+  const { store, auth, now } = setup();
+  const ownerS = await auth.setupOwner({ name: 'Owner', code: '1234' });
+  await auth.addEmployee(ownerS, { name: 'Cashier', code: '5678' });
+  const empId = store.export().app_users.find((u) => u.role === 'employee').id;
+  for (const key of ['view_invoices', 'sell', 'quick_sale', 'purchase', 'return_customer', 'return_supplier', 'collect_debt', 'pay_supplier']) {
+    await auth.setUserPermission(ownerS, empId, key, false);
+  }
+  const emp = createEngine({ store, session: await auth.login('5678'), now });
+  await rejects(emp.reports.invoices(), 'PERMISSION_DENIED');
+  assert.throws(() => emp.reports.customers(), (e) => e.code === 'PERMISSION_DENIED');
+});

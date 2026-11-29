@@ -26,6 +26,7 @@ const ERR = {
   CHECK_FAILED: 'خطأ في توازن الأرقام، لم تُحفظ العملية',
   BAD_BACKUP: 'ملف النسخة الاحتياطية غير صالح', BACKUP_CORRUPT: 'الملف تالف أو معدَّل يدوياً، ورُفض حمايةً للبيانات',
   DETAIL_TOTAL_MISMATCH: 'يجب توزيع المبلغ كاملاً على المنتجات', ALREADY_DETAILED: 'تمت إضافة تفاصيل هذه الفاتورة من قبل', HAS_RETURNS: 'لا يمكن تفصيل فاتورة تم إرجاعها',
+  MAIN_DEVICE_ONLY: 'هذه العملية من الجهاز الرئيسي فقط',
   BAD_PARENT: 'هذه الفاتورة لا تقبل هذه العملية', CANNOT_ALLOCATE: 'تعذّر توزيع المبلغ على هذه الكميات', INVOICE_NOT_FOUND: 'الفاتورة غير موجودة',
 };
 export const errText = (e) => ERR[e?.code] || e?.message || 'حدث خطأ';

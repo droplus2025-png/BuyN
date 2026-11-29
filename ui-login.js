@@ -7,9 +7,11 @@ export function renderLogin(app) {
     <input id="code" class="inp secret" type="text" autocomplete="off" inputmode="text" style="text-align:center;max-width:300px" autofocus>
     <div class="err" id="err"></div>
     <button class="btn gold big" id="go" style="min-width:200px">دخول</button>
+    ${app.sync?.configured && !app.sync.role ? '<button class="btn" id="linkDev" style="min-width:200px">ربط بجهاز رئيسي</button>' : ''}
   </div></div>`);
+  $('#linkDev')?.addEventListener('click', () => app.go('linkdevice'));
   const submit = async () => {
-    try { app.startSession(await app.auth.login($('#code').value)); }
+    try { await app.startSession(await app.auth.login($('#code').value)); }
     catch (e) { $('#err').textContent = errText(e); $('#code').select(); }
   };
   $('#go').onclick = submit;
@@ -27,7 +29,9 @@ export function renderSetup(app, { replace = false } = {}) {
     <input id="c2" class="inp secret" type="text" placeholder="أعد كلمة المرور" style="max-width:300px">
     <div class="err" id="err"></div>
     <button class="btn gold big" id="go" style="min-width:200px">${replace ? 'حفظ' : 'إنشاء'}</button>
+    ${!replace && app.sync?.configured && !app.sync.role ? '<button class="btn" id="linkDev" style="min-width:200px">هذا جهاز ثانوي: ربط بجهاز رئيسي</button>' : ''}
   </div></div>`);
+  $('#linkDev')?.addEventListener('click', () => app.go('linkdevice'));
   $('#go').onclick = async () => {
     if ($('#c1').value !== $('#c2').value) { $('#err').textContent = 'كلمتا المرور غير متطابقتين'; return; }
     try {

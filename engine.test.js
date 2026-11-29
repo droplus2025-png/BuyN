@@ -327,7 +327,7 @@ test('persistence hook: only changed rows are saved, a failing disk rolls the op
   saved.length = 0;
   await e.quickSale('8');
   const tables = new Set(saved.map(c => c.table));
-  assert.deepEqual([...tables].sort(), ['cash_ledger', 'invoice_lines', 'invoices']);
+  assert.deepEqual([...tables].sort(), ['audit_log', 'cash_ledger', 'invoice_lines', 'invoices', 'settings']);
   broken = true;
   const before = store.export();
   await assert.rejects(e.quickSale('9'), /disk full/);

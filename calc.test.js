@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseExpr, termsToLines } from './calc.js';
+import { parseExpr, termsToLines, evaluateArithmetic } from './calc.js';
 
 test('the reference example: 14+3×5+5×2+18', () => {
   const r = parseExpr('14+3×5+5×2+18=');
@@ -27,4 +27,19 @@ test('errors', () => {
 test('decimals', () => {
   const l = termsToLines(parseExpr('.5×4+2.').terms, ['b']);
   assert.deepEqual(l.map((x) => [x.price, x.qty]), [['0.5', '4'], ['2', '1']]);
+});
+
+test('safe PC calculator: precedence, parentheses, percentages and invalid input', () => {
+  assert.equal(evaluateArithmetic('2+3×4'), 14);
+  assert.equal(evaluateArithmetic('(2+3)×4'), 20);
+  assert.equal(evaluateArithmetic('200×10%'), 20);
+  assert.equal(evaluateArithmetic('10÷0'), null);
+  assert.equal(evaluateArithmetic('2+alert(1)'), null);
+});
+
+test('invoice collision resolution preserves the 8-digit format', async () => {
+  const { uniqueInvoiceNo } = await import('./invoice-number.js');
+  assert.equal(uniqueInvoiceNo(['61113001'], '61113001'), '61113002');
+  assert.equal(uniqueInvoiceNo(['61113001', '61113002'], '61113001'), '61113003');
+  assert.throws(() => uniqueInvoiceNo(['61113999'], '61113999'), /limit reached/);
 });

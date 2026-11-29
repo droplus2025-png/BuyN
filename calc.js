@@ -39,6 +39,26 @@ export function parseExpr(text) {
   return { terms };
 }
 
+
+// Safe arithmetic evaluator shared by the PC calculator (no Function/eval).
+// Supports decimals, parentheses, unary +/- and + - * / with normal precedence.
+export function evaluateArithmetic(source) {
+  const src = String(source ?? '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/,/g, '.').replace(/(\d+\.?\d*)%/g, '($1/100)');
+  const tokens = src.match(/\d+\.?\d*|\.\d+|[()+\-*/]/g) || [];
+  if (!src.trim() || tokens.join('') !== src.replace(/\s+/g, '')) return null;
+  let i = 0;
+  const primary = () => {
+    const t = tokens[i++];
+    if (t === '(') { const v = expression(); if (tokens[i++] !== ')') throw new Error('paren'); return v; }
+    if (t === '+' || t === '-') { const v = primary(); return t === '-' ? -v : v; }
+    if (!t || !NUM.test(t)) throw new Error('number');
+    return Number(t);
+  };
+  const term = () => { let v = primary(); while (tokens[i] === '*' || tokens[i] === '/') { const op = tokens[i++], n = primary(); if (op === '/' && n === 0) throw new Error('division'); v = op === '*' ? v * n : v / n; } return v; };
+  const expression = () => { let v = term(); while (tokens[i] === '+' || tokens[i] === '-') { const op = tokens[i++], n = term(); v = op === '+' ? v + n : v - n; } return v; };
+  try { const value = expression(); return i === tokens.length && Number.isFinite(value) ? Math.round(value * 1e6) / 1e6 : null; } catch { return null; }
+}
+
 // choices: for each 'mul' term, 'a' or 'b' = which number is the QUANTITY (default: the second, as in 3×5 = 5 pieces at 3)
 export function termsToLines(terms, choices = [], startNo = 1) {
   let m = 0, no = startNo;

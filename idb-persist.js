@@ -59,6 +59,7 @@ export async function openPersist(dbName = 'pos-db') {
       },
       async drop(keys) { const tx = db.transaction(META, 'readwrite'); for (const k of keys) tx.objectStore(META).delete(`ob|${k}`); await done(tx); },
       async markAll(items) { const tx = db.transaction(META, 'readwrite'); for (const i of items) tx.objectStore(META).put({ k: `ob|${i.table}|${i.pk}`, table: i.table, pk: i.pk, u: i.u }); await done(tx); },
+      async clearAll() { const tx = db.transaction(META, 'readwrite'); tx.objectStore(META).clear(); await done(tx); },
       async get(key, dflt = null) { const r = await req(db.transaction(META).objectStore(META).get(`m|${key}`)); return r ? r.v : dflt; },
       async set(key, v) { const tx = db.transaction(META, 'readwrite'); tx.objectStore(META).put({ k: `m|${key}`, v }); await done(tx); },
     },

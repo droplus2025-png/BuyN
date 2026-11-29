@@ -20,8 +20,8 @@ export { EngineError } from './errors.js';
 export { CATALOG } from './permissions.js';
 export * as money from './money.js';
 
-export function createEngine({ store, session, deviceId = null, now = () => new Date(), ids = () => globalThis.crypto.randomUUID() }) {
-  const ctx = { store, access: session.access, userId: session.userId, deviceId, now, ids };
+export function createEngine({ store, session, deviceId = null, mainOnly = () => true, now = () => new Date(), ids = () => globalThis.crypto.randomUUID() }) {
+  const ctx = { store, access: session.access, userId: session.userId, deviceId, mainOnly, now, ids };       // mainOnly(): false on a linked secondary device
   return {
     permissions: session.permissions,                         // hide what is not allowed
     products: productsApi(ctx),
