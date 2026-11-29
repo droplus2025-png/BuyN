@@ -1,14 +1,15 @@
-// Craftsmen list: name, trade, phone, district (optional), WhatsApp button. Add / edit / hide / restore.
+// Craftsmen list: search + add on the first row, one line per craftsman (name · trade · district · WhatsApp), details on tap (phone, edit, delete). Deleted ones: button at the bottom.
 import { mount, $, esc, header, toast, errText, openModal, confirmBox } from './ui-core.js';
 
 export async function renderCraftsmen(app) {
   const eng = app.engine;
   let showDeleted = false;
+  // first row: search + add. One line per craftsman (name · trade · district · WhatsApp); a tap opens the details.
+  // The list of deleted craftsmen is reached from the button at the bottom.
   mount(`<div class="screen">${header('قائمة الحرفيين')}<div class="body col">
-    <input id="q" class="inp" placeholder="🔍 بحث بالاسم أو الحرفة أو الحي أو الهاتف" autocomplete="off">
-    <div class="chips"><button class="chip on" data-d="0">الحرفيون</button><button class="chip" data-d="1">المحذوفون</button></div>
-    <button class="btn gold" id="add">+ إضافة حرفي</button>
-    <div id="list" style="flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px"></div></div></div>`);
+    <div class="cr-top"><input id="q" class="inp" placeholder="🔍 بحث" autocomplete="off" aria-label="بحث بالاسم أو الحرفة أو الحي أو الهاتف"><button class="btn gold" id="add">+ إضافة</button></div>
+    <div id="list" class="cr-list"></div>
+    <button class="btn" id="toggleDel">🗑 الحرفيون المحذوفون</button></div></div>`);
   $('#hdrBack').onclick = () => app.go('home');
 
   async function load() {
@@ -16,14 +17,29 @@ export async function renderCraftsmen(app) {
     const rows = (await eng.craftsmen.list({ deleted: showDeleted })).filter((r) => !q
       || [r.name, r.trade, r.district || ''].some((x) => x.toLowerCase().includes(q)) || (digits.length >= 3 && r.phone_norm.includes(digits)));
     $('#list').innerHTML = rows.length ? rows.map((r) => `
-      <div class="card" data-id="${r.id}" style="display:flex;flex-direction:column;gap:6px">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:1.1rem">${esc(r.name)}</b><span class="pill">${esc(r.trade)}</span></div>
-        <div class="muted" style="font-size:.9rem"><span dir="ltr">${esc(r.phone)}</span>${r.district ? ' · ' + esc(r.district) : ''}</div>
-        <div class="row">${showDeleted ? '<button class="btn teal act" data-a="restore" style="flex:1">استرجاع</button>'
-          : `<a class="btn teal act" href="https://wa.me/${r.phone_norm}" target="_blank" rel="noopener" style="flex:2;text-align:center;text-decoration:none">واتساب</a>
-             <button class="btn act" data-a="edit" style="flex:1">تعديل</button><button class="btn act" data-a="del" style="flex:1">حذف</button>`}</div>
+      <div class="card cr" data-id="${r.id}">
+        <div class="cr-line" role="button" tabindex="0" aria-expanded="false">
+          <span class="cr-name">${esc(r.name)}</span><span class="cr-trade">${esc(r.trade)}</span>
+          <span class="cr-dist">${r.district ? esc(r.district) : '—'}</span>
+          ${showDeleted ? '' : `<a class="cr-wa" href="https://wa.me/${r.phone_norm}" target="_blank" rel="noopener">واتساب</a>`}
+        </div>
+        <div class="cr-more">
+          <div class="cr-phone"><span class="lbl">الهاتف</span><b dir="ltr">${esc(r.phone)}</b></div>
+          <div class="row">${showDeleted ? '<button class="btn gold act" data-a="restore" style="flex:1">استرجاع</button>'
+            : '<button class="btn act" data-a="edit" style="flex:1">تعديل</button><button class="btn red act" data-a="del" style="flex:1">حذف</button>'}</div>
+        </div>
       </div>`).join('') : `<div class="muted" style="padding:14px">${showDeleted ? 'لا يوجد محذوفون' : 'لا يوجد حرفيون بعد'}</div>`;
-    $('#list').querySelectorAll('button[data-a]').forEach((b) => b.addEventListener('click', () => act(b.dataset.a, rows.find((r) => r.id === b.closest('.card').dataset.id))));
+    $('#list').querySelectorAll('.cr').forEach((card) => {
+      const line = card.querySelector('.cr-line');
+      const toggle = () => {
+        const open = !card.classList.contains('open');
+        $('#list').querySelectorAll('.cr.open').forEach((x) => { x.classList.remove('open'); x.querySelector('.cr-line').setAttribute('aria-expanded', 'false'); });
+        card.classList.toggle('open', open); line.setAttribute('aria-expanded', String(open));
+      };
+      line.addEventListener('click', (e) => { if (!e.target.closest('.cr-wa')) toggle(); });          // the WhatsApp link only opens WhatsApp
+      line.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+      card.querySelectorAll('button[data-a]').forEach((b) => b.addEventListener('click', () => act(b.dataset.a, rows.find((r) => r.id === card.dataset.id))));
+    });
   }
   async function act(a, r) {
     try {
@@ -68,11 +84,11 @@ export async function renderCraftsmen(app) {
 
   $('#add').onclick = () => form();
   let timer; $('#q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 150); });
-  document.querySelectorAll('.chip[data-d]').forEach((c) => c.addEventListener('click', () => {
-    showDeleted = c.dataset.d === '1';
-    document.querySelectorAll('.chip[data-d]').forEach((x) => x.classList.toggle('on', x === c));
+  $('#toggleDel').onclick = () => {
+    showDeleted = !showDeleted;
+    $('#toggleDel').textContent = showDeleted ? '← الحرفيون' : '🗑 الحرفيون المحذوفون';
     $('#add').style.display = showDeleted ? 'none' : '';
     load();
-  }));
+  };
   load();
 }
