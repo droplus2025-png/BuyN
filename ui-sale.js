@@ -5,7 +5,7 @@
 // disappear, the customer fields stay. The cart and the stock list are always laid out LEFT to RIGHT:
 //   list : [Sku- product]  [price]  [A<purchase> Q<quantity>]        cart : [Sku- product]  [p=price]  [Q=quantity]  [X]
 // Every button gives a bip, the pay button a double bip (setting: sale_beep).
-import { mount, $, esc, header, toast, errText, confirmBox, showStrip, money, price4, qtyStr, priceShort, payWindow, afterSale } from './ui-core.js';
+import { mount, $, esc, header, toast, errText, confirmBox, showStrip, money, price4, qtyStr, priceShort, payWindow, afterSale, holdCart, heldLabel, pickHeld } from './ui-core.js';
 import { openExternal } from './ui-external.js';
 import { money as M } from './index.js';
 import { beep } from './beep.js';
@@ -25,6 +25,7 @@ export async function renderSale(app) {   // "بيع بالفاتورة": the no
       <div class="colB">
         <div class="s-kpad" id="kpad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '.', '⌫'].map((k) => `<button class="key ${k === '⌫' ? 'fn' : ''}" data-k="${k}">${k}</button>`).join('')}</div>
         <div class="s-cart" id="cartwrap"></div>
+        <div class="s-hold"><button class="btn" id="holdb">⏸ تعليق</button><button class="btn" id="recallb">⏯ المعلّقة</button></div>
         <div class="s-pay" id="paybar">
           <button class="s-paybtn paybtn" id="pay" data-dbl="1">دفع</button>
           <div class="s-tot"><span class="l">الإجمالي :</span><b id="tot">0</b></div>
@@ -53,6 +54,7 @@ export async function renderSale(app) {   // "بيع بالفاتورة": the no
   function refreshTotals() {
     $('#tot').textContent = isNormal() ? money(cartTotal()) : (quick || '0');
     $('#pay').disabled = busy || total() <= 0;
+    $('#holdb').disabled = busy || !cart.length;
   }
 
   // ---- what is on screen
@@ -180,6 +182,20 @@ export async function renderSale(app) {   // "بيع بالفاتورة": the no
   $('#toQuick').onclick = () => app.go('calc');                       // only offered while the cart is empty: the quick sale = the calculator
   $('#hdrBack').onclick = async () => { if (cart.length && !(await confirmBox('السلة غير فارغة', 'الخروج دون حفظ؟', 'خروج', 'بقاء'))) return; app.go('home'); };
   $('#ext').onclick = () => openExternal(app, (v) => { normal = true; cart.push({ kind: 'ext', name: v.name, qty: v.qty, price: v.price, cost: v.cost }); draw(); cartEl.scrollTop = cartEl.scrollHeight; loadRows(); });
+
+  // ---- hold / recall an invoice (3 at most): park this cart, serve someone else, come back to it
+  const paintHeld = async () => { const h = await heldLabel(app); $('#recallb').textContent = h.text; $('#recallb').disabled = !h.n; };
+  $('#holdb').onclick = async () => {
+    if (busy || !cart.length) return;
+    if (await holdCart(app, cart, cartTotal())) { cart = []; quick = ''; normal = true; query = ''; qIn.value = ''; loadRows(); draw(); paintHeld(); }
+  };
+  $('#recallb').onclick = async () => {
+    if (cart.length) return toast('علّق الفاتورة الحالية أو أفرغها أولاً', true, 3000);
+    const lines = await pickHeld(app);
+    if (lines?.length) { cart = lines; normal = true; draw(); }
+    paintHeld();
+  };
+  paintHeld();
 
   // ---- pay: one window for every sale (see payWindow in ui-core.js)
   const onPay = async () => {

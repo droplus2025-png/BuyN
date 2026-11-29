@@ -6,7 +6,7 @@ import { mergeRemote } from './sync-merge.js';
 
 const PK = { settings: 'key', sku_registry: 'sku' };           // every other table uses `id`
 export const TABLES = ['app_users', 'settings', 'products', 'sku_registry', 'price_history',
-  'customers', 'suppliers', 'craftsmen', 'invoices', 'invoice_lines', 'stock_movements', 'cash_ledger',
+  'customers', 'suppliers', 'craftsmen', 'held_sales', 'invoices', 'invoice_lines', 'stock_movements', 'cash_ledger',
   'debt_ledger', 'invoice_settlements', 'cash_sessions', 'audit_log'];
 const APPEND_ONLY = new Set(['invoice_lines', 'stock_movements', 'cash_ledger', 'debt_ledger',
   'invoice_settlements', 'price_history', 'audit_log', 'sku_registry']);

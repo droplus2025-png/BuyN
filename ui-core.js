@@ -19,7 +19,7 @@ export function toast(msg, bad = false, ms = 2200) {
 const ERR = {
   BAD_CODE: 'كلمة المرور غير صحيحة', WEAK_CODE: 'كلمة المرور قصيرة (4 أحرف على الأقل)', CODE_TAKEN: 'كلمة المرور مستعملة',
   PERMISSION_DENIED: 'غير مسموح لحسابك', BELOW_COST: 'بيع بأقل من التكلفة', CUSTOMER_REQUIRED: 'الاسم والهاتف إلزاميان عند الدين',
-  LOGIN_LOCKED: 'محاولات خاطئة كثيرة، انتظر دقيقة ثم أعد المحاولة', NAME_REQUIRED: 'الاسم مطلوب', TRADE_REQUIRED: 'الحرفة مطلوبة', DUPLICATE_PHONE: 'هذا الرقم موجود في القائمة', NOT_FOUND: 'غير موجود', PHONE_REQUIRED: 'رقم الهاتف مطلوب (6 أرقام على الأقل)', OVERPAYMENT: 'المبلغ أكبر من المستحق',
+  HOLD_FULL: 'يوجد 3 فواتير معلّقة: استدعِ إحداها أو احذفها أولاً', HOLD_EMPTY: 'السلة فارغة', LOGIN_LOCKED: 'محاولات خاطئة كثيرة، انتظر دقيقة ثم أعد المحاولة', NAME_REQUIRED: 'الاسم مطلوب', TRADE_REQUIRED: 'الحرفة مطلوبة', DUPLICATE_PHONE: 'هذا الرقم موجود في القائمة', NOT_FOUND: 'غير موجود', PHONE_REQUIRED: 'رقم الهاتف مطلوب (6 أرقام على الأقل)', OVERPAYMENT: 'المبلغ أكبر من المستحق',
   UNKNOWN_PRODUCT: 'منتج غير معروف', EMPTY_CART: 'السلة فارغة', PRODUCT_EXISTS: 'هذا المنتج موجود', SKU_TAKEN: 'هذا الرقم مستعمل',
   BAD_NUMBER: 'رقم غير صالح', TOO_MANY_DECIMALS: 'عدد الخانات العشرية أكثر من المسموح', RETURN_EXCEEDS: 'الكمية أكبر من المباعة',
   STOCK_INSUFFICIENT: 'المخزون لا يكفي', NOT_SETUP: 'لم يتم إنشاء حساب المالك بعد', ALREADY_SETUP: 'حساب المالك موجود',
@@ -187,4 +187,53 @@ export async function afterSale(app, r, act) {
     if (window.open(msg.link, '_blank')) sent();
     else showStrip({ ms: 20000, html: 'اضغط لفتح واتساب', actions: [{ label: 'واتساب', cls: 'gold', onClick: () => { window.open(msg.link, '_blank'); sent(); } }] });
   } catch (e) { toast(errText(e), true, 3500); }
+}
+
+
+// ---------------------------------------------------------------- held invoices ("تعليق فاتورة", 3 at most)
+export async function holdCart(app, cart, totalCents) {
+  try { await app.engine.held.hold({ lines: cart, total: totalCents }); toast('⏸ تم تعليق الفاتورة'); return true; }
+  catch (e) { toast(errText(e), true, 3500); return false; }
+}
+// the label of the recall button: how many are waiting
+export async function heldLabel(app) {
+  const n = await app.engine.held.count().catch(() => 0);
+  return { n, text: n ? `⏯ المعلّقة (${n})` : '⏯ المعلّقة' };
+}
+// a list of the held invoices (time, items, total): recall one (resolves its lines) or delete it. Resolves null when closed.
+export function pickHeld(app) {
+  const eng = app.engine;
+  return new Promise((resolve) => {
+    let picked = false;
+    openModal({
+      title: 'الفواتير المعلّقة',
+      html: '<div id="hl" style="display:flex;flex-direction:column;gap:8px"></div>',
+      buttons: [{ label: 'إغلاق', onClick: () => { if (!picked) resolve(null); } }],
+      onOpen: (m, close) => {
+        const draw = async () => {
+          const rows = await eng.held.list();
+          if (!rows.length) { m.querySelector('#hl').innerHTML = '<div class="muted">لا توجد فواتير معلّقة</div>'; return; }
+          m.querySelector('#hl').innerHTML = rows.map((r) => `<div class="card" data-id="${r.id}" style="display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;justify-content:space-between"><b>${new Date(r.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${r.items} أصناف</b><b style="color:var(--gold)" dir="ltr">${money(r.total)}</b></div>
+            <div class="muted" style="font-size:.85rem">${esc(r.lines.slice(0, 3).map((l) => l.name).join('، '))}${r.lines.length > 3 ? '…' : ''}</div>
+            <div class="row"><button class="btn gold" data-a="recall" style="flex:2">استدعاء</button><button class="btn red" data-a="del" style="flex:1">حذف</button></div></div>`).join('');
+          m.querySelectorAll('button[data-a]').forEach((b) => b.addEventListener('click', async () => {
+            const id = b.closest('.card').dataset.id;
+            try {
+              if (b.dataset.a === 'del') { if (await confirmBox('حذف فاتورة معلّقة', 'ستُحذف هذه الفاتورة المعلّقة نهائياً', 'حذف', 'إلغاء')) { await eng.held.discard(id); draw(); } return; }
+              const lines = await eng.held.recall(id), keep = [], gone = [];
+              for (const l of lines) {                                           // a product deleted meanwhile cannot be sold: it is dropped and said
+                if (l.kind !== 'product') { keep.push(l); continue; }
+                const found = (await eng.products.search(String(l.sku || l.name), 5).catch(() => [])).some((p) => p.id === l.productId && !p.deleted_at);
+                (found ? keep : gone).push(l);
+              }
+              picked = true; resolve(keep); close();
+              if (gone.length) toast(`حُذفت من الفاتورة (المنتج لم يعد موجوداً): ${gone.map((l) => l.name).join('، ')}`, true, 5000);
+            } catch (e) { toast(errText(e), true, 3500); }
+          }));
+        };
+        draw();
+      },
+    });
+  });
 }

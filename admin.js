@@ -36,7 +36,7 @@ export function adminApi(ctx) {
       return store.transaction(async (tx) => {
         if ((await tx.all('invoice_lines')).some((l) => l.product_id)) fail('STOCK_HAS_HISTORY', 'توجد فواتير مرتبطة بالمنتجات: صفّر العمليات أولاً');
         const n = (await tx.find('products', (p) => !p.deleted_at)).length;
-        for (const t of ['stock_movements', 'price_history', 'products', 'sku_registry']) await tx.deleteAll(t);
+        for (const t of ['stock_movements', 'price_history', 'products', 'sku_registry', 'held_sales']) await tx.deleteAll(t);
         await audit(ctx, tx, 'reset', 'stock', null, null, { products_removed: n });
         return { products_removed: n };
       }, { allowReset: true });
@@ -46,7 +46,7 @@ export function adminApi(ctx) {
       return store.transaction(async (tx) => {
         const keep = (await tx.find('products', p => p.qty > 0 && !p.deleted_at)).map(p => ({ id: p.id, qty: p.qty, cost: p.purchase_price }));
         for (const t of ['invoice_settlements', 'debt_ledger', 'cash_ledger', 'stock_movements', 'price_history',
-          'cash_sessions', 'invoice_lines', 'invoices', 'customers', 'suppliers']) await tx.deleteAll(t);
+          'cash_sessions', 'invoice_lines', 'invoices', 'customers', 'suppliers', 'held_sales']) await tx.deleteAll(t);
         for (const p of await tx.all('products')) if (p.qty !== 0) await tx.update('products', p.id, { qty: 0 });
         for (const k of keep) await applyMovement(ctx, tx, { product_id: k.id, reason: 'initial', qty_delta: k.qty, unit_cost: k.cost });
         await audit(ctx, tx, 'reset', 'operations', null, null, { products_kept: keep.length });

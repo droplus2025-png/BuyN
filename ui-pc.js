@@ -3,7 +3,7 @@
 //   right   : fixed menu · centre : display + 3 modes + keypad · left : panel that follows the mode
 // Modes: calc (ordinary calculator) · quick (14+3×5+8 = lines, then pay) · inv (type a code, tap a result).
 // The category digit is never shown: a code is just a number to the seller.
-import { $, esc, toast, errText, openModal, confirmBox, showStrip, money, price4, qtyStr, priceShort, payWindow, afterSale } from './ui-core.js';
+import { $, esc, toast, errText, openModal, confirmBox, showStrip, money, price4, qtyStr, priceShort, payWindow, afterSale, holdCart, heldLabel, pickHeld } from './ui-core.js';
 import { openExternal } from './ui-external.js';
 import { money as M } from './index.js';
 import { beep } from './beep.js';
@@ -87,7 +87,8 @@ export async function renderPc(app) {
     }
     const list = query ? `<div class="res-list">${rows.map((p) => `<button class="res ${p.sku === query ? 'exact' : ''}" data-id="${p.id}"><span><b>${p.sku}</b>- ${esc(p.name)}</span><span>${priceShort(p.sale_price)}${esc(cur)}</span><span>A${priceShort(p.purchase_price)} Q${qtyStr(p.qty) || 0}</span></button>`).join('') || '<div class="muted">لا نتائج</div>'}</div>`
       : `<div class="tbl"><div class="th"><span>منتج</span><span>سعر</span><span>كمية</span></div>${cart.map((l, i) => `<button class="tr" data-i="${i}"><span>${l.sku ? `<b>${l.sku}</b>- ` : '＋ '}${esc(l.name)}</span><span>${esc(l.price)}</span><span>${esc(l.qty)}</span></button>`).join('')}</div>`;
-    left.innerHTML = `<div class="info"><div><span>الاجمالي</span><b>${money(total())}</b></div></div><button class="ext" id="ext">منتج خارج المخزون +</button>${list}`;
+    left.innerHTML = `<div class="info"><div><span>الاجمالي</span><b>${money(total())}</b></div></div><div class="holdrow"><button id="holdb" ${cart.length ? '' : 'disabled'}>⏸ تعليق</button><button id="recallb">⏯ المعلّقة</button></div><button class="ext" id="ext">منتج خارج المخزون +</button>${list}`;
+    heldLabel(app).then((h) => { const b = $('#recallb'); if (b) { b.textContent = h.text; b.disabled = !h.n; } });
   }
 
   // ---- the program knows the next step: the key to press next pulses, and the notice says why
@@ -171,6 +172,11 @@ export async function renderPc(app) {
   disp.addEventListener('input', () => { if (mode === 'inv') query = disp.value.trim(); else expr = disp.value; paintLeft(); load(); });
   left.addEventListener('click', (e) => {
     const r = e.target.closest('.res'); if (r) return addProduct(rows.find((p) => p.id === r.dataset.id));
+    if (e.target.id === 'holdb') { if (cart.length) holdCart(app, cart, total()).then((ok) => { if (ok) { cart = []; query = ''; rows = []; paint(); } }); return; }
+    if (e.target.id === 'recallb') {
+      if (cart.length) return toast('علّق الفاتورة الحالية أو أفرغها أولاً', true, 3000);
+      return pickHeld(app).then((lines) => { if (lines?.length) cart = lines; paint(); });
+    }
     if (e.target.id === 'ext') return openExternal(app, (v) => { cart.push({ kind: 'ext', name: v.name, qty: v.qty, price: v.price, cost: v.cost }); paint(); });
     const t = e.target.closest('.tr'); if (!t) return; const i = Number(t.dataset.i);
     if (mode === 'quick') { const l = lines[i]; [l.price, l.qty] = [l.qty, l.price]; paint(); }                       // tap = swap price / quantity

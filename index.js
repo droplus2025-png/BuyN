@@ -12,6 +12,7 @@ import { settingsApi } from './settings.js';
 import { shareApi } from './share.js';
 import { adminApi } from './admin.js';
 import { craftsmenApi } from './craftsmen.js';
+import { heldApi } from './held.js';
 
 export { createMemoryStore } from './memory-store.js';
 export { createAuth } from './auth.js';
@@ -35,5 +36,6 @@ export function createEngine({ store, session, deviceId = null, now = () => new 
     share: shareApi(ctx),
     admin: adminApi(ctx),
     craftsmen: craftsmenApi(ctx),
+    held: heldApi(ctx),
   };
 }
