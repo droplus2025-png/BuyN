@@ -9,10 +9,8 @@ export async function renderDebts(app, { mode = 'customer' } = {}) {
   let open = null, rowsNow = [];                             // id of the expanded party
   let showAll = false;                                       // also list the people who owe nothing (their paid invoices are kept)
   mount(`<div class="screen">${header(cust ? 'ديون الزبناء' : 'مستحقات الموردين')}<div class="${pc ? 'body split' : 'body col'}">${pc ? '<div class="split-list">' : ''}
-    <div class="card" style="display:flex;justify-content:space-between;align-items:center"><span class="muted">${cust ? 'إجمالي الديون' : 'إجمالي المستحقات'}</span><b id="sum" style="font-size:1.5rem;color:var(--gold)">0</b></div>
-    <input id="q" class="inp" placeholder="🔍 بحث بالاسم أو الهاتف" autocomplete="off">
-    <div class="chips"><button class="chip on" data-all="0">${cust ? 'عليهم دين' : 'لهم مستحقات'}</button><button class="chip" data-all="1">الكل (بما فيهم المسدَّدون)</button></div>
-    ${can.add_previous_debt ? `<button class="btn" id="prev">+ ${cust ? 'إضافة دين سابق' : 'إضافة مستحق سابق'}</button>` : ''}
+    <div class="dbt-top"><input id="q" class="inp" placeholder="🔍 بحث بالاسم أو الهاتف" autocomplete="off"><div class="dbt-sum"><span>${cust ? 'إجمالي الديون' : 'إجمالي المستحقات'}</span><b id="sum">0</b></div></div>
+    <div class="dbt-tabs"><button class="dbt-tab on" data-all="0">${cust ? 'الديون' : 'المستحقات'}</button><button class="dbt-tab" data-all="1">الكل (مسدَّدة)</button>${can.add_previous_debt ? `<button class="dbt-tab add" id="prev">+ ${cust ? 'دين سابق' : 'مستحق سابق'}</button>` : ''}</div>
     <div id="list" style="flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px"></div>${pc ? '</div><div id="pane" class="split-pane"></div>' : ''}</div></div>`);
   $('#hdrBack').onclick = () => app.go('home');
 
@@ -47,7 +45,7 @@ export async function renderDebts(app, { mode = 'customer' } = {}) {
   }
   let t; $('#q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 150); });
 
-  document.querySelectorAll('.chip').forEach((ch) => ch.addEventListener('click', () => { showAll = ch.dataset.all === '1'; document.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === ch)); open = null; load(); }));
+  document.querySelectorAll('.dbt-tab[data-all]').forEach((ch) => ch.addEventListener('click', () => { showAll = ch.dataset.all === '1'; document.querySelectorAll('.dbt-tab[data-all]').forEach((x) => x.classList.toggle('on', x === ch)); open = null; load(); }));
   async function toggle(id) { open = pc ? id : (open === id ? null : id); await load(); }
 
   async function expand(el, p) {

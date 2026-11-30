@@ -25,15 +25,19 @@ export function createMemoryStore(initial, { persist } = {}) {
     const before = [];
     const touched = new Map();                                  // `${table}|${pk}` -> [table, pk]
     const cleared = new Set();
+    const undo = [];                                           // rollback without copying the whole database: each write records how to cancel itself
     const touch = (t, id) => touched.set(`${t}|${id}`, [t, id]);
     const tx = {
       beforeCommit: (fn) => { before.push(fn); },
       async get(t, id) { return clone(state[t].find(r => r[pk(t)] === id)); },
       async find(t, pred = () => true) { return state[t].filter(pred).map(clone); },
       async all(t) { return state[t].map(clone); },
+      async sum(t, field, pred = () => true) { let a = 0; for (const r of state[t]) if (pred(r)) a += r[field]; return a; },   // no copy: for balances
       async insert(t, row) {
         if (state[t].some(r => r[pk(t)] === row[pk(t)])) fail('DUPLICATE_ID', `${t}: duplicate ${pk(t)}`, { id: row[pk(t)] });
-        state[t].push(clone(row));
+        const arr = state[t];
+        arr.push(clone(row));
+        undo.push(() => { if (state[t] === arr) arr.pop(); });
         touch(t, row[pk(t)]);
         return clone(row);
       },
@@ -43,18 +47,23 @@ export function createMemoryStore(initial, { persist } = {}) {
         if (!r) fail('NOT_FOUND', `${t}: ${id} not found`);
         if (t === 'invoices') for (const k of Object.keys(patch)) if (!INVOICE_MUTABLE.has(k)) fail('INVOICE_FROZEN', `Invoice field ${k} is frozen`);
         if (t === 'cash_sessions' && r.closed_at) fail('SESSION_CLOSED', 'A closed cash session cannot change');
+        const prev = clone(r);
+        undo.push(() => { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, prev); });
         Object.assign(r, clone(patch));
         touch(t, id);
         return clone(r);
       },
       async deleteAll(t) {                                       // only for the owner reset
         if (!opts.allowReset) fail('APPEND_ONLY', 'Deleting is forbidden');
+        const old = state[t];
+        undo.push(() => { state[t] = old; });
         state[t] = [];
         cleared.add(t);
         for (const k of [...touched.keys()]) if (k.startsWith(`${t}|`)) touched.delete(k);
       },
     };
     tx._before = before;
+    tx._rollback = () => { for (let i = undo.length - 1; i >= 0; i--) undo[i](); };
     tx._changes = () => [
       ...[...cleared].map(table => ({ op: 'clear', table })),
       ...[...touched.values()].map(([table, id]) => ({ op: 'put', table, row: clone(state[table].find(r => r[pk(table)] === id)) })),
@@ -66,18 +75,18 @@ export function createMemoryStore(initial, { persist } = {}) {
     // serialised: two operations never interleave
     transaction(fn, opts = {}) {
       const run = async () => {
-        const snap = clone(state);
+        const tx = makeTx(opts);
+        let result;
         try {
-          const tx = makeTx(opts);
-          const result = await fn(tx);
+          result = await fn(tx);
           for (const check of tx._before) await check(tx);       // consistency checks before commit
           if (persist) { const ch = tx._changes(); if (ch.length) await persist(ch); }   // durable BEFORE we answer
-          listeners.forEach(l => l(state));
-          return result;
         } catch (e) {
-          state = snap;                                          // rollback: nothing was written
+          tx._rollback();                                        // rollback: nothing was written
           throw e;
         }
+        for (const l of listeners) { try { l(state); } catch (e) { console.error(e); } }   // a faulty listener must never undo a saved operation
+        return result;
       };
       const p = queue.then(run, run);
       queue = p.catch(() => {});
@@ -101,7 +110,9 @@ export function createMemoryStore(initial, { persist } = {}) {
     // our own corrections (renamed duplicate SKU / invoice number) are written as normal changes (they get sent)
     applyRemote(rows, dirty, { deviceId, now = () => new Date() } = {}) {
       const run = async () => {
-        const snap = clone(state);
+        if (!rows.length) return { applied: 0, local: 0, settled: [] };
+        const names = new Set([...rows.map((x) => x.t).filter((t) => state[t]), 'products', 'sku_registry', 'invoices', 'stock_movements']);
+        const snap = Object.fromEntries([...names].map((t) => [t, clone(state[t])]));
         try {
           const r = mergeRemote(state, rows, { dirty, deviceId, nowIso: now().toISOString(), pk, appendOnly: APPEND_ONLY });
           const put = (list) => list.map(([table, row]) => ({ op: 'put', table, row: clone(row) }));
@@ -111,7 +122,7 @@ export function createMemoryStore(initial, { persist } = {}) {
           }
           if (r.applied.length || r.local.length) listeners.forEach(l => l(state));
           return { applied: r.applied.length, local: r.local.length, settled: r.settled };
-        } catch (e) { state = snap; throw e; }
+        } catch (e) { for (const t of names) state[t] = snap[t]; throw e; }
       };
       const p = queue.then(run, run);
       queue = p.catch(() => {});

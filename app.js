@@ -55,6 +55,9 @@ app.logout = () => {
   app.session = null; app.engine = null; app.cfg = null;
   document.body.classList.remove('pcmode'); document.getElementById('app').innerHTML = '';          // the computer shell is rebuilt for the next account
   app.go('login');
+  // Exit = end the session, then close the app. The session is cleared FIRST: if the platform refuses to close the window
+  // (a browser tab, iOS), the login screen that stays protects the data exactly as before.
+  try { window.close(); } catch { /* closing not allowed here */ }
 };
 
 // ------------------------------------------------------------- updates (applied only on the home screen)

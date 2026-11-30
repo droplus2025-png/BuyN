@@ -94,7 +94,7 @@ export function productsApi(ctx) {
         const p = await tx.get('products', id);
         if (!p || p.deleted_at) fail('UNKNOWN_PRODUCT', 'Unknown product');
         const patch = {};
-        if (name !== undefined) { await assertNameFree(tx, name, id); patch.name = String(name).trim(); }
+        if (name !== undefined) { if (!String(name).trim()) fail('NAME_REQUIRED', 'Product name is required'); await assertNameFree(tx, name, id); patch.name = String(name).trim(); }
         if (purchasePrice !== undefined) { ctx.access.require('edit_purchase_price'); patch.purchase_price = parsePrice(purchasePrice, 'purchase price'); }
         if (salePrice !== undefined) { ctx.access.require('edit_sale_price'); patch.sale_price = parseSalePrice(salePrice, 'sale price'); }
         if (sku !== undefined && String(sku) !== p.sku) {
@@ -125,6 +125,23 @@ export function productsApi(ctx) {
         if (!p || p.deleted_at) fail('UNKNOWN_PRODUCT', 'Unknown product');
         const u = await tx.update('products', id, { deleted_at: ctx.now().toISOString(), updated_at: ctx.now().toISOString() });
         await audit(ctx, tx, 'update', 'products', id, p, u);
+      });
+    },
+
+    // deleted products (kept forever: their number is never reused) and their restoration
+    async deleted() {
+      ctx.access.require('manage_stock');
+      return store.transaction(async (tx) => (await tx.find('products', (p) => !!p.deleted_at)).sort((a, b) => skuCmp(a.sku, b.sku)));
+    },
+    async restore(id) {
+      ctx.access.require('manage_stock');
+      return store.transaction(async (tx) => {
+        const p = await tx.get('products', id);
+        if (!p || !p.deleted_at) fail('UNKNOWN_PRODUCT', 'Unknown or not deleted product');
+        await assertNameFree(tx, p.name, id);                  // the name may have been taken by a new product meanwhile
+        const u = await tx.update('products', id, { deleted_at: null, updated_at: ctx.now().toISOString() });
+        await audit(ctx, tx, 'restore', 'products', id, p, u);
+        return u;
       });
     },
 
@@ -176,7 +193,9 @@ export function productsApi(ctx) {
           seenNames.add(nameKey(name)); if (sku) seenSkus.add(sku);
           if ((await tx.find('products', p => !p.deleted_at && nameKey(p.name) === nameKey(name)))[0]) { report.skipped.push({ name, reason: 'exists' }); continue; }
           if (sku && (await tx.find('products', p => p.sku === sku))[0]) { report.skipped.push({ name, reason: 'sku_taken' }); continue; }
-          const wanted = sku || await nextSku(tx, String(r.cat ?? '0'));
+          const cat = String(r.cat ?? '0');
+          if (!sku && !/^[0-9]$/.test(cat)) { report.skipped.push({ name, reason: 'bad_category' }); continue; }
+          const wanted = sku || await nextSku(tx, cat);
           const t = ctx.now().toISOString();
           const cost = parsePrice(r.purchasePrice ?? 0, 'purchase price');
           const p = await tx.insert('products', { id: ctx.ids(), sku: wanted, cat: catOf(wanted), num: numOf(wanted), name, purchase_price: cost,

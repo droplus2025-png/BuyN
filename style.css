@@ -455,3 +455,12 @@ body.kb .c-lines{min-height:60px}body.kb .c-kpad{grid-auto-rows:44px}
 .cr-more{display:none;flex-direction:column;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--line);background:var(--panel2)}
 .cr.open .cr-more{display:flex}
 .cr-phone{display:flex;justify-content:space-between;align-items:center;color:var(--teal);font-size:1.05rem}
+
+/* debts / dues (v0.23.7): compact header = search + total on one row, three tabs on the next */
+.dbt-top{display:flex;gap:8px;align-items:stretch;flex-shrink:0}.dbt-top .inp{flex:1;min-width:0}
+.dbt-sum{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:4px 12px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);min-width:112px}
+.dbt-sum span{font-size:.68rem;color:var(--muted);white-space:nowrap}.dbt-sum b{font-size:1.2rem;color:var(--gold);line-height:1.2}
+.dbt-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;flex-shrink:0}
+.dbt-tab{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 4px;font-size:.85rem;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dbt-tab.on{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+.dbt-tab.add{border-color:var(--gold);color:var(--gold)}

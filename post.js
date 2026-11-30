@@ -4,7 +4,7 @@
 // any difference -> the whole transaction is rolled back.
 import { fail } from './errors.js';
 import { lineCents, wac } from './money.js';
-import { nextInvoiceNo, uniqueInvoiceNo } from './invoice-number.js';
+import { nextInvoiceNo, uniqueInvoiceNo, dayParts } from './invoice-number.js';
 import { entryHash, headKey, GENESIS } from './seal.js';
 
 const STOCK_SIGN = { sale: -1, quick_detail: -1, purchase: 1, return_customer: 1, return_supplier: -1 };
@@ -49,8 +49,9 @@ export async function postInvoice(ctx, tx, d) {
   ctx.access.requirePost(d.type);
   if (d.paid + d.credit_amount !== d.total) fail('UNBALANCED', 'paid + credit must equal total', { paid: d.paid, credit: d.credit_amount, total: d.total });
   const t = ctx.now();
-  const nos = (await tx.all('invoices')).map(i => i.invoice_no);
   const tz = await getSetting(tx, 'timezone', 'Africa/Casablanca');
+  const dp = dayParts(t, tz), prefix = d.invoice_no ? String(d.invoice_no).slice(0, 5) : `${dp.year.slice(-1)}${dp.month}${dp.day}`;
+  const nos = (await tx.find('invoices', i => String(i.invoice_no).startsWith(prefix))).map(i => i.invoice_no);   // only today's numbers matter
   const invoice = {
     id: ctx.ids(), invoice_no: d.type === 'quick_detail' ? d.invoice_no : uniqueInvoiceNo(nos, d.invoice_no || nextInvoiceNo(nos, t, tz)), type: d.type,
     created_at: t.toISOString(), user_id: ctx.userId ?? null, device_id: ctx.deviceId ?? null,
@@ -67,7 +68,7 @@ export async function postInvoice(ctx, tx, d) {
     const row = { id: ctx.ids(), invoice_id: invoice.id, line_no: i + 1, kind: l.kind, product_id: l.product_id ?? null,
       origin_line_id: l.origin_line_id ?? null, name: l.name, qty: l.qty, unit_price: l.unit_price, unit_cost: l.unit_cost ?? 0,
       line_total: lineCents(l.qty, l.unit_price), line_cost: lineCents(l.qty, l.unit_cost ?? 0) };
-    await tx.insert('invoice_lines', row.product_id && !row.cat ? { ...row, cat: ((await tx.get('products', row.product_id))?.sku || '0')[0] } : row);
+    await tx.insert('invoice_lines', row.product_id ? { ...row, cat: ((await tx.get('products', row.product_id))?.sku || '0')[0] } : row);   // the category is frozen on the line (statistics)
     lines.push(row);
   }
   for (const m of d.stock || []) await applyMovement(ctx, tx, { ...m, invoice_id: invoice.id, line_id: m.line != null ? lines[m.line].id : null });

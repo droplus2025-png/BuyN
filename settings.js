@@ -46,6 +46,9 @@ export function settingsApi(ctx) {
       if (!EDITABLE.has(key)) fail('UNKNOWN_SETTING', `Unknown setting ${key}`);
       if (key === 'categories') { const ok = value && typeof value === 'object' && Object.keys(value).every((d) => /^[0-9]$/.test(d) && String(value[d]).length <= 30); if (!ok) fail('BAD_CATEGORIES', 'Categories: digits 0-9, names up to 30 characters'); }
       if (key === 'letters_layout' && !['latin', 'ar'].includes(value)) fail('BAD_LAYOUT', 'Letters layout: latin or ar');
+      if (key === 'timezone') { try { new Intl.DateTimeFormat('en-GB', { timeZone: String(value) }); } catch { fail('BAD_TIMEZONE', 'Unknown time zone'); } }   // a wrong zone would stop every sale
+      if (key === 'wa_country_code' && !/^[0-9]{1,4}$/.test(String(value))) fail('BAD_COUNTRY_CODE', 'Country code: digits only');
+      if (key === 'low_stock_threshold' && !(Number(value) >= 0)) fail('BAD_NUMBER', 'Threshold must be 0 or more');
       if (key === 'quick_sale_profit_pct' && !(Number(value) >= 0 && Number(value) <= 100)) fail('BAD_NUMBER', 'Percentage must be between 0 and 100');
       return store.transaction(async (tx) => {
         const cur = await tx.get('settings', key);

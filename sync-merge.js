@@ -18,6 +18,7 @@ export function mergeRemote(state, rows, { dirty, deviceId, nowIso, pk, appendOn
     if (!state[t] || !row) continue;
     const id = row[pk(t)];
     if (id == null) continue;
+    if (t === 'settings' && id === 'login_guard') continue;       // the wrong-code lock belongs to one device
     const k = `${t}|${id}`;
     const i = state[t].findIndex((x) => x[pk(t)] === id);
     if (appendOnly.has(t)) {

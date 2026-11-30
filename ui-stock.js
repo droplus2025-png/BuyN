@@ -14,7 +14,8 @@ export async function renderStock(app) {
       ${can.manage_stock ? '<button class="btn" id="paste" style="flex:1">لصق من Excel</button><button class="btn" id="csv" style="flex:1">⬇ تصدير CSV</button>' : ''}
     </div>
     <div class="muted" id="count"></div>
-    <div id="list" style="overflow:auto;flex:1;min-height:0"></div></div></div>`);
+    <div id="list" style="overflow:auto;flex:1;min-height:0"></div>
+    ${can.manage_stock ? '<button class="btn" id="trash">المنتجات المحذوفة</button>' : ''}</div></div>`);
   $('#hdrBack').onclick = () => app.go('home');
 
   const isBad = (p) => !p.sku || !p.purchase_price || !p.sale_price || !p.qty || p.qty < 0;      // 0 in any of the four cells (or negative stock)
@@ -84,6 +85,17 @@ export async function renderStock(app) {
     });
   }
 
+  // deleted products are never lost: their number stays reserved and they can be brought back
+  $('#trash')?.addEventListener('click', async () => {
+    const rows = await eng.products.deleted();
+    const { el } = openModal({ title: 'المنتجات المحذوفة', tall: true,
+      html: rows.length ? rows.map((p) => `<div class="row" style="direction:ltr;align-items:center;gap:8px;margin:4px 0"><b>${p.sku}</b><span dir="auto" style="flex:1">${esc(p.name)}</span><button class="btn gold" data-id="${p.id}">استعادة</button></div>`).join('') + '<div class="err" id="err"></div>' : '<div class="muted">لا منتجات محذوفة</div>',
+      buttons: [{ label: 'إغلاق' }] });
+    el.querySelectorAll('button[data-id]').forEach((b) => b.addEventListener('click', async () => {
+      try { await eng.products.restore(b.dataset.id); b.closest('.row').remove(); toast('تمت الاستعادة'); load(); }
+      catch (e) { const er = el.querySelector('#err'); if (er) er.textContent = errText(e); }
+    }));
+  });
   $('#add')?.addEventListener('click', () => openProductForm(app, { onDone: load }));
 
   // Paste from Excel. ONE column (names only) is enough: the category is chosen here, prices and quantity are 0.

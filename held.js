@@ -4,7 +4,7 @@
 import { fail } from './errors.js';
 import { audit } from './post.js';
 
-export const MAX_HELD = 3;
+const MAX_HELD = 3;
 const str = (v) => typeof v === 'string' || typeof v === 'number';
 
 function cleanLines(lines) {

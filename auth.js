@@ -94,6 +94,8 @@ export function createAuth({ store, now = () => new Date(), ids = () => globalTh
     },
     async addEmployee(session, { name, code }) {
       session.access.requireOwner(); checkCode(code);
+      if (!String(name ?? '').trim()) fail('NAME_REQUIRED', 'Employee name is required');
+      name = String(name).trim();
       return store.transaction(async (tx) => {
         const salt = await getSalt(tx, ctx, false);
         const user = await tx.insert('app_users', { id: ids(), name, role: 'employee',

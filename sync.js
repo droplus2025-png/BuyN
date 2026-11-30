@@ -43,7 +43,7 @@ export function supabaseTransport({ url, key, fetchFn = (...a) => fetch(...a) })
 
 // ---------------------------------------------------------------- the link code lives on THIS device only
 const LINK_KEY = 'buyn_link_code';
-export const linkCode = {
+const linkCode = {
   get: () => { try { return localStorage.getItem(LINK_KEY) || ''; } catch { return ''; } },
   set: (c) => localStorage.setItem(LINK_KEY, String(c).trim()),
   clear: () => { try { localStorage.removeItem(LINK_KEY); } catch { /* nothing to clear */ } },
@@ -72,6 +72,7 @@ export function createSync({ store, meta, transport, deviceId, codeStore = linkC
   async function queueAll() {
     const all = store.export(), items = [], t0 = now().toISOString();
     for (const [table, rows] of Object.entries(all)) for (const row of rows) {
+      if (table === 'settings' && row.key === 'login_guard') continue;
       items.push({ table, pk: table === 'settings' ? row.key : table === 'sku_registry' ? row.sku : row.id, u: row.updated_at || row.created_at || t0 });
     }
     await meta.markAll(items);

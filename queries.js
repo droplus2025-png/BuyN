@@ -5,7 +5,7 @@ import { dayParts } from './invoice-number.js';
 import { normPhone } from './phone.js';
 import { auditProblems } from './seal.js';
 
-export const cashBalance = async (tx) => (await tx.all('cash_ledger')).reduce((a, c) => a + c.amount, 0);
+export const cashBalance = (tx) => tx.sum('cash_ledger', 'amount');
 const stockValue = async (tx) => (await tx.find('products', p => !p.deleted_at))
   .reduce((a, p) => a + lineCents(Math.max(p.qty, 0), p.purchase_price), 0);
 export const partyBalance = async (tx, key, id) => (await tx.find('debt_ledger', d => d[key] === id)).reduce((a, d) => a + d.amount, 0);

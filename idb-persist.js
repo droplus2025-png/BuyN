@@ -1,6 +1,7 @@
 // Durable storage in IndexedDB. The engine keeps everything in memory (fast) and calls persist()
 // with the changed rows only; the answer is given AFTER IndexedDB confirmed the write (one transaction).
 const STORE = 'rows';
+const LOCAL_ONLY = new Set(['settings|login_guard']);     // wrong-code counter: never leaves this device
 const META = 'meta';        // sync bookkeeping: the outbox (rows not sent yet), the pull cursor, flags
 
 function req(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
@@ -33,19 +34,28 @@ export async function openPersist(dbName = 'pos-db') {
       const tx = db.transaction([STORE, META], 'readwrite');
       const os = tx.objectStore(STORE), ms = tx.objectStore(META);
       const u = new Date().toISOString();
-      for (const c of changes) {
-        if (c.op === 'wipe') { os.clear(); ms.delete(IDBKeyRange.bound('ob|', 'ob|\uffff')); }
-        else if (c.op === 'clear') {
-          const cur = os.index('table').openKeyCursor(IDBKeyRange.only(c.table));
-          cur.onsuccess = () => { const k = cur.result; if (k) { os.delete(k.primaryKey); k.continue(); } };
-          ms.delete(IDBKeyRange.bound(`ob|${c.table}|`, `ob|${c.table}|\uffff`));
-        } else {
-          const pk = c.table === 'settings' ? c.row.key : c.table === 'sku_registry' ? c.row.sku : c.row.id;
-          os.put({ k: `${c.table}|${pk}`, table: c.table, row: c.row });
-          if (!remote) ms.put({ k: `ob|${c.table}|${pk}`, table: c.table, pk, u });
+      // a table is emptied COMPLETELY (cursor finished) before any row is written after it: otherwise the cursor could
+      // delete rows that were just written in the same transaction (reset of operations rewrites the initial stock)
+      const emptyTable = (table) => new Promise((res, rej) => {
+        const cur = os.index('table').openKeyCursor(IDBKeyRange.only(table));
+        cur.onsuccess = () => { const k = cur.result; if (k) { os.delete(k.primaryKey); k.continue(); } else res(); };
+        cur.onerror = () => rej(cur.error);
+      });
+      const finished = done(tx);
+      try {
+        for (const c of changes) {
+          if (c.op === 'wipe') { os.clear(); ms.delete(IDBKeyRange.bound('ob|', 'ob|\uffff')); }
+          else if (c.op === 'clear') {
+            await emptyTable(c.table);
+            ms.delete(IDBKeyRange.bound(`ob|${c.table}|`, `ob|${c.table}|\uffff`));
+          } else {
+            const pk = c.table === 'settings' ? c.row.key : c.table === 'sku_registry' ? c.row.sku : c.row.id;
+            os.put({ k: `${c.table}|${pk}`, table: c.table, row: c.row });
+            if (!remote && !LOCAL_ONLY.has(`${c.table}|${pk}`)) ms.put({ k: `ob|${c.table}|${pk}`, table: c.table, pk, u });
+          }
         }
-      }
-      await done(tx);
+      } catch (e) { try { tx.abort(); } catch { /* already finished */ } }
+      await finished;
     },
     meta: {
       async outbox(limit = 200) { return (await req(db.transaction(META).objectStore(META).getAll(IDBKeyRange.bound('ob|', 'ob|\uffff'), limit))); },
