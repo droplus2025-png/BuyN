@@ -2,7 +2,7 @@
 import { fail } from './errors.js';
 import { parseScaled, parsePrice, parseQty, fmtPrice, fmtQty } from './money.js';
 import { audit, applyMovement } from './post.js';
-import { matchVoice, normText } from './voice-match.js';
+import { matchVoice, normText, parseSpoken } from './voice-match.js';
 
 const nameKey = (s) => String(s).trim().toLowerCase();
 // sale price: max 2 decimals (like the database column)
@@ -135,7 +135,14 @@ export function productsApi(ctx) {
       return store.transaction(async (tx) => {
         const all = await tx.find('products', (p) => !p.deleted_at);
         const learned = (await tx.get('settings', 'voice_dict'))?.value || {};
-        return matchVoice(alts, all, learned, limit);
+        // the leading number is the quantity; the rest is the product
+        let qty = null, qc = -1; const cleaned = [];
+        for (const a of alts || []) {
+          const t = typeof a === 'string' ? a : a?.t, c = typeof a === 'string' ? 0.8 : a?.c ?? 0.8, sp = parseSpoken(t);
+          if (sp.qty && c > qc) { qty = sp.qty; qc = c; }
+          if (sp.rest) cleaned.push({ t: sp.rest, c });
+        }
+        return { ...matchVoice(cleaned, all, learned, limit), qty, alts: cleaned };
       });
     },
     async voiceLearn(heard, productId) {
@@ -156,6 +163,48 @@ export function productsApi(ctx) {
         const row = { value: d, updated_at: ctx.now().toISOString() };
         if (cur) await tx.update('settings', 'voice_dict', row); else await tx.insert('settings', { key: 'voice_dict', ...row });
       });
+    },
+
+    // ---- voice-search counters (this device only). One attempt = ONE primary outcome: auto | listed | none.
+    //      Secondary: undo (the auto choice was wrong), pick (a listed guess was chosen, with its rank), pickU (chosen after an undo).
+    async voiceStat(ev) {
+      ctx.access.require('view_stock');
+      const lang = ev?.lang === 'fr-FR' ? 'fr-FR' : 'ar-MA', kind = ev?.kind;
+      if (!['auto', 'undo', 'listed', 'pick', 'pickU', 'none'].includes(kind)) return;
+      return store.transaction(async (tx) => {
+        const cur = await tx.get('settings', 'voice_stats');
+        const all = { ...(cur?.value || {}) }, byDay = { ...(all[lang] || {}) };
+        const day = ctx.now().toISOString().slice(0, 10), d = { ...(byDay[day] || {}) };
+        d[kind] = (d[kind] || 0) + 1;
+        if (kind === 'pick') { const k = `r${Math.min(4, Math.max(1, Number(ev.rank) || 4))}`; d[k] = (d[k] || 0) + 1; }
+        if ((kind === 'auto' || kind === 'pick') && Number(ev.ms) > 0 && Number(ev.ms) < 120000) { d.ms = (d.ms || 0) + Math.round(ev.ms); d.msn = (d.msn || 0) + 1; }
+        byDay[day] = d;
+        for (const k of Object.keys(byDay).sort().slice(0, Math.max(0, Object.keys(byDay).length - 60))) delete byDay[k];   // 60 days kept
+        all[lang] = byDay;
+        const row = { value: all, updated_at: ctx.now().toISOString() };
+        if (cur) await tx.update('settings', 'voice_stats', row); else await tx.insert('settings', { key: 'voice_stats', ...row });
+      });
+    },
+    async voiceStats() {
+      ctx.access.requireOwner();
+      return store.transaction(async (tx) => {
+        const all = (await tx.get('settings', 'voice_stats'))?.value || {}, out = [];
+        for (const lang of ['ar-MA', 'fr-FR']) {
+          const t = {};
+          for (const d of Object.values(all[lang] || {})) for (const [k, v] of Object.entries(d)) t[k] = (t[k] || 0) + v;
+          const g = (k) => t[k] || 0, tries = g('auto') + g('listed') + g('none');
+          if (!tries) continue;
+          const hits3 = Math.max(0, g('auto') - g('undo')) + g('r1') + g('r2') + g('r3');
+          out.push({ lang, tries, auto: g('auto'), undo: g('undo'), listed: g('listed'), picked: g('pick'), recovered: g('pickU'), none: g('none'),
+            top3: hits3 / tries, autoRate: g('auto') / tries, undoRate: g('auto') ? g('undo') / g('auto') : 0, noneRate: g('none') / tries,
+            avgSec: g('msn') ? g('ms') / g('msn') / 1000 : null });
+        }
+        return out;
+      });
+    },
+    async voiceStatsReset() {
+      ctx.access.requireOwner();
+      return store.transaction(async (tx) => { if (await tx.get('settings', 'voice_stats')) await tx.update('settings', 'voice_stats', { value: {}, updated_at: ctx.now().toISOString() }); });
     },
 
     // deleted products (kept forever: their number is never reused) and their restoration

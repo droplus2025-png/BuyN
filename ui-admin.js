@@ -5,6 +5,7 @@ import { renderInvoice } from './invoice-text.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import { renderSyncCard } from './ui-sync.js';
 import { openChangeCode } from './ui-login.js';
+import { trendHtml, pickIndex } from './ui-trend.js';
 
 const GROUPS = { sales: 'البيع', purchases: 'الشراء', returns: 'الإرجاع', money: 'المال والصندوق', stock: 'المخزون', other: 'أخرى' };
 
@@ -13,6 +14,31 @@ export async function renderAdmin(app) {
   mount(`<div class="screen">${header('الإدارة')}<div class="body cards" id="b"></div></div>`);
   $('#hdrBack').onclick = () => app.go('home');
   $('#b').addEventListener('click', (e) => { const b = e.target.closest('.per'); if (b) { app.statDays = Number(b.dataset.d); draw(); } });
+
+  // ---- chart at the top: unit buttons, curve switches, tap on the chart, tap on the store value
+  const st = (app.trend ||= { unit: 'day', hidden: [], sel: null, data: null, sv: 0 });
+  const paintTrend = () => { const el = $('#trend'); if (el && st.data) el.innerHTML = trendHtml(st.data, st, st.sv, c.currency); };
+  async function loadTrend() {
+    try { [st.data, st.sv] = await Promise.all([eng.reports.trend({ unit: st.unit, count: 7 }), eng.reports.storeValue().then((v) => v.store_value)]); paintTrend(); }
+    catch (e) { const el = $('#trend'); if (el) el.innerHTML = `<div class="muted">تعذّر عرض المبيان: ${esc(errText(e))}</div>`; }
+  }
+  $('#b').addEventListener('click', async (e) => {
+    const t = e.target;
+    if (!t.closest('#trend')) return;
+    const u = t.closest('[data-tu]'), sk = t.closest('[data-ts]'), tv = t.closest('[data-tv]'), svg = t.closest('svg.trend');
+    if (u) { st.unit = u.dataset.tu; st.sel = null; return loadTrend(); }
+    if (sk) { const k = sk.dataset.ts; st.hidden = st.hidden.includes(k) ? st.hidden.filter((x) => x !== k) : [...st.hidden, k]; return paintTrend(); }
+    if (svg && st.data) { st.sel = pickIndex(svg, e.clientX, st.data.buckets.length); return paintTrend(); }
+    if (tv) {
+      const v = await eng.reports.storeValue();
+      openModal({ title: 'قيمة المحل', html: `
+        <div class="kv"><span>الصندوق</span><b>${money(v.cash)}</b></div>
+        <div class="kv"><span>المخزون (بسعر الشراء)</span><b>${money(v.stock)}</b></div>
+        <div class="kv"><span>ديون الزبناء</span><b>${money(v.customer_debts)}</b></div>
+        <div class="kv"><span>مستحقات الموردين</span><b>−${money(v.supplier_dues)}</b></div>
+        <div class="kv" style="font-size:1.2rem"><span>القيمة الإجمالية</span><b style="color:var(--gold)">${money(v.store_value)}</b></div>`, buttons: [{ label: 'إغلاق', cls: 'gold' }] });
+    }
+  });
 
   async function draw() {
     const v = await eng.reports.storeValue();
@@ -28,6 +54,8 @@ export async function renderAdmin(app) {
     const idle = cs.cats.filter((x) => x.cat !== 'x' && x.stock_count && x.revenue <= 0);
     const tpl = c.invoice_template, canShare = !!(navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.json', { type: 'application/json' })] }));
     $('#b').innerHTML = `
+      <div class="card" id="trend"><div class="muted">…</div></div>
+
       <div class="card"><div class="grp" style="margin-top:0">تقرير اليوم</div>
         <div class="kv"><span>المبيعات (${t.sales_count} فاتورة)</span><b>${money(t.sales_total)}</b></div>
         <div class="kv"><span>المرتجعات</span><b>${money(t.returns_total)}</b></div>
@@ -51,7 +79,8 @@ export async function renderAdmin(app) {
         <label class="sw"><span>🔊 صوت أزرار شاشة البيع (بيب، وبيبان عند الدفع)</span><input type="checkbox" id="cfgBeep" ${c.sale_beep !== false ? 'checked' : ''}></label>
         <label class="sw"><span>🎤 زر البحث الصوتي في شاشة البيع (يحتاج إنترنت)</span><input type="checkbox" id="cfgVoice" ${c.voice_search !== false ? 'checked' : ''}></label>
         <label class="sw"><span>🎤 لغة الميكروفون</span><select id="cfgVLang" class="inp" style="max-width:55%"><option value="ar-MA" ${c.voice_lang !== 'fr-FR' ? 'selected' : ''}>عربية مغربية (دارجة)</option><option value="fr-FR" ${c.voice_lang === 'fr-FR' ? 'selected' : ''}>Français</option></select></label>
-        <button class="btn gold" id="saveCfg" style="margin-top:8px;width:100%">حفظ الإعدادات</button></div>
+        <button class="btn gold" id="saveCfg" style="margin-top:8px;width:100%">حفظ الإعدادات</button>
+        <button class="btn" id="voiceStats" style="margin-top:8px;width:100%">📊 إحصاءات البحث الصوتي (هذا الجهاز)</button></div>
 
       <div class="card"><div class="grp" style="margin-top:0">إحصائيات الأصناف</div>
         <div class="row" style="margin-bottom:8px">${[[1, 'اليوم'], [7, '7 أيام'], [30, '30 يوماً'], [0, 'الكل']].map(([d, t]) => `<button class="btn per ${sd === d ? 'gold' : ''}" data-d="${d}" style="flex:1">${t}</button>`).join('')}</div>
@@ -176,6 +205,22 @@ export async function renderAdmin(app) {
         await eng.settings.set('categories', cats); await eng.settings.set('letters_layout', $('#lettersLayout').value);
         await app.refreshCfg(); toast('تم حفظ الأصناف واللوحة');
       } catch (e) { toast(errText(e), true, 3000); }
+    };
+    loadTrend();                                                          // the chart is the first thing the owner sees
+    $('#voiceStats').onclick = async () => {
+      const rows = await eng.products.voiceStats(), pc = (x) => `${Math.round(x * 100)}%`;
+      const NAME = { 'ar-MA': 'دارجة', 'fr-FR': 'Français' };
+      openModal({ title: 'إحصاءات البحث الصوتي', tall: true,
+        html: (rows.length ? rows.map((r) => `<div class="card" style="margin:6px 0"><b>${NAME[r.lang]}</b> · ${r.tries} محاولة
+          <div class="kv"><span>المنتج الصحيح ضمن أول 3 (المعيار ≥ 80%)</span><b>${pc(r.top3)}</b></div>
+          <div class="kv"><span>إضافة مباشرة</span><b>${pc(r.autoRate)}</b></div>
+          <div class="kv"><span>منها تراجع</span><b>${pc(r.undoRate)}</b></div>
+          <div class="kv"><span>قائمة اختيار: اختير / لم يُختر</span><b>${r.picked + r.recovered} / ${Math.max(0, r.listed - r.picked)}</b></div>
+          <div class="kv"><span>لا نتيجة</span><b>${pc(r.noneRate)}</b></div>
+          <div class="kv"><span>متوسط الزمن حتى الإضافة</span><b>${r.avgSec == null ? '—' : r.avgSec.toFixed(1) + ' ث'}</b></div></div>`).join('')
+          : '<div class="muted">لا محاولات بعد. استعمل 🎤 في شاشة البيع.</div>')
+          + '<div class="muted" style="font-size:.8rem;margin-top:6px">الأرقام لهذا الجهاز فقط. للمقارنة اللغوية بدّل لغة الميكروفون وكرر التجربة. الزمن يشمل الكلام والانتظار والاختيار.</div>',
+        buttons: [{ label: 'تصفير الإحصاءات', cls: 'red', onClick: async () => { if (await confirmBox('تصفير الإحصاءات', 'تُمسح أرقام البحث الصوتي لهذا الجهاز؟', 'تصفير', 'إلغاء')) { await eng.products.voiceStatsReset(); toast('تم التصفير'); } } }, { label: 'إغلاق', cls: 'gold' }] });
     };
     $('#saveCfg').onclick = async () => {
       try {

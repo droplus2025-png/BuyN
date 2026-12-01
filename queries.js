@@ -1,7 +1,9 @@
 // Read-side: balances and live store value are SUMS of the ledgers (never stored numbers).
 import { lineCents } from './money.js';
+import { fail } from './errors.js';
 import { getSetting, checkInvoice, remainingDebt, openInvoices, GOODS_TYPES } from './post.js';
 import { dayParts } from './invoice-number.js';
+import { buckets, bucketKey } from './trend.js';
 import { normPhone } from './phone.js';
 import { auditProblems } from './seal.js';
 
@@ -199,6 +201,32 @@ export function queriesApi(ctx) {
         days.set(k, d);
       }
       return [...days.values()].sort((a, b) => b.day.localeCompare(a.day));
+    }),
+
+    // owner chart: the last N days / weeks / months. sales = every sale invoice (cash AND credit); returns = customers' returns only;
+    // net profit = profit of sales after returns, minus expenses (purchases are stock, not a cost: they only have their own curve)
+    trend: ({ unit = 'day', count = 7 } = {}) => ownerRead(async (tx) => {
+      if (!['day', 'week', 'month'].includes(unit)) fail('BAD_UNIT', 'Unit: day, week or month');
+      count = Math.min(12, Math.max(1, Math.floor(Number(count)) || 7));
+      const tz = await getSetting(tx, 'timezone', 'Africa/Casablanca');
+      const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });   // one formatter for all invoices
+      const now = ctx.now ? ctx.now() : new Date();
+      const bs = buckets(unit, count, fmt.format(now));
+      const since = new Date(Date.parse(`${bs[0].from}T00:00:00Z`) - 2 * 864e5).toISOString();                  // a margin for the time zone
+      const acc = new Map(bs.map((b) => [b.key, { ...b, sales: 0, purchases: 0, returns: 0, expenses: 0, net: 0, estimated: 0 }]));
+      const TYPES = new Set(['sale', 'quick_sale', 'quick_detail', 'return_customer', 'purchase', 'expense']);
+      const detailed = await detailedSet(tx);
+      for (const i of await tx.find('invoices', (x) => x.created_at >= since && TYPES.has(x.type))) {
+        const b = acc.get(bucketKey(unit, fmt.format(new Date(i.created_at))));
+        if (!b) continue;
+        if (i.type === 'sale' || i.type === 'quick_sale') { b.sales += i.total; b.net += i.profit; }
+        if (i.type === 'quick_sale' && !detailed.has(i.id)) b.estimated += i.profit;                              // flat % estimate, not a real profit
+        if (i.type === 'quick_detail') b.net += i.profit;                                                       // real profit replaces the estimate
+        if (i.type === 'return_customer') { b.returns += i.total; b.net += i.profit; }
+        if (i.type === 'purchase') b.purchases += i.total;
+        if (i.type === 'expense') { b.expenses += i.total; b.net -= i.total; }
+      }
+      return { unit, count, buckets: [...acc.values()] };
     }),
 
     // owner report per category (first digit of the code): sales, cost, profit, units sold + current stock. days = 0 means all time.

@@ -8,6 +8,7 @@
 //   * a secondary device that is disconnected (or whose link is dissolved) WIPES itself at its next contact with the server.
 //   * when the main device resets or restores its data, every secondary wipes itself and downloads the main data again.
 //   * only the main device can disconnect a device, reset the shop or dissolve the link.
+import { isLocalOnly } from './local-keys.js';
 class SyncError extends Error {
   constructor(kind, message) { super(message); this.kind = kind; }   // network | badcode | revoked | epoch | taken | main_only | server
 }
@@ -72,7 +73,7 @@ export function createSync({ store, meta, transport, deviceId, codeStore = linkC
   async function queueAll() {
     const all = store.export(), items = [], t0 = now().toISOString();
     for (const [table, rows] of Object.entries(all)) for (const row of rows) {
-      if (table === 'settings' && row.key === 'login_guard') continue;
+      if (isLocalOnly(table, row.key)) continue;
       items.push({ table, pk: table === 'settings' ? row.key : table === 'sku_registry' ? row.sku : row.id, u: row.updated_at || row.created_at || t0 });
     }
     await meta.markAll(items);

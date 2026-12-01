@@ -470,3 +470,18 @@ body.kb .c-lines{min-height:60px}body.kb .c-kpad{grid-auto-rows:44px}
 .s-mic.on,.micpc.on{background:#c1121f;border-color:#ff6b75;animation:sp 0.9s infinite}
 .s-heard{padding:4px 8px;font-size:.85rem}
 .modes .micpc{min-height:0;min-width:46px;margin-inline-start:6px}
+
+/* store chart (v0.25) */
+.thead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.tv{display:flex;align-items:baseline;gap:6px;background:var(--panel2);border:1px solid var(--gold2);border-radius:14px;padding:6px 12px;color:var(--text)}
+.tv span{font-size:.8rem;color:var(--muted)}
+.tv b{font-size:1.45rem;font-weight:800;color:var(--gold);letter-spacing:.02em}
+.tv small{font-size:.75rem;color:var(--gold2)}
+.tunits{display:flex;gap:6px;margin:4px 0}
+.tunits .btn{flex:1;padding:8px 6px;min-height:40px}
+.tchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.tchip{display:inline-flex;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:.82rem;font-weight:700;color:var(--text)}
+.tchip.off{opacity:.45;text-decoration:line-through}
+.tdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px;vertical-align:middle}
+.tchip .tdot{margin:0}
+svg.trend{display:block;touch-action:manipulation;cursor:pointer}

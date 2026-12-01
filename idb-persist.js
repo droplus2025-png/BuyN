@@ -1,7 +1,7 @@
 // Durable storage in IndexedDB. The engine keeps everything in memory (fast) and calls persist()
 // with the changed rows only; the answer is given AFTER IndexedDB confirmed the write (one transaction).
+import { isLocalOnly } from './local-keys.js';
 const STORE = 'rows';
-const LOCAL_ONLY = new Set(['settings|login_guard']);     // wrong-code counter: never leaves this device
 const META = 'meta';        // sync bookkeeping: the outbox (rows not sent yet), the pull cursor, flags
 
 function req(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
@@ -51,7 +51,7 @@ export async function openPersist(dbName = 'pos-db') {
           } else {
             const pk = c.table === 'settings' ? c.row.key : c.table === 'sku_registry' ? c.row.sku : c.row.id;
             os.put({ k: `${c.table}|${pk}`, table: c.table, row: c.row });
-            if (!remote && !LOCAL_ONLY.has(`${c.table}|${pk}`)) ms.put({ k: `ob|${c.table}|${pk}`, table: c.table, pk, u });
+            if (!remote && !isLocalOnly(c.table, pk)) ms.put({ k: `ob|${c.table}|${pk}`, table: c.table, pk, u });
           }
         }
       } catch (e) { try { tx.abort(); } catch { /* already finished */ } }

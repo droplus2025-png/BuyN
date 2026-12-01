@@ -3,6 +3,7 @@
 //  - other tables: last writer wins, EXCEPT a row of ours that is still waiting to be sent and is newer
 //  - products.qty is a cache of the ledger: recomputed from stock_movements after every merge
 //  - two devices made the same SKU / the same invoice number offline: the LATER one changes to the next free 8-digit daily sequence for invoices, and the next free number for products, and only its own device does it, so nobody renames twice
+import { isLocalOnly } from './local-keys.js';
 import { uniqueInvoiceNo } from './invoice-number.js';
 
 const ms = (x) => (x ? Date.parse(x) || 0 : 0);
@@ -18,7 +19,7 @@ export function mergeRemote(state, rows, { dirty, deviceId, nowIso, pk, appendOn
     if (!state[t] || !row) continue;
     const id = row[pk(t)];
     if (id == null) continue;
-    if (t === 'settings' && id === 'login_guard') continue;       // the wrong-code lock belongs to one device
+    if (isLocalOnly(t, id)) continue;                              // device-only rows (wrong-code lock, voice counters)
     const k = `${t}|${id}`;
     const i = state[t].findIndex((x) => x[pk(t)] === id);
     if (appendOnly.has(t)) {

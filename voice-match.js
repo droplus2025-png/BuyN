@@ -43,32 +43,53 @@ function dist(a, b) {
 }
 const sim = (a, b) => (!a || !b ? 0 : Math.max(0, 1 - dist(a, b) / Math.max(a.length, b.length)));
 
-const tokens = (s) => normText(s).split(' ').filter(Boolean);
+// units, spoken or written, compare as exact tokens ("30 كيلو" = "30kg")
+const UNITS = { kg: 'kg', kilo: 'kg', kilos: 'kg', كيلو: 'kg', كيلوغرام: 'kg', كغ: 'kg', كلغ: 'kg', g: 'g', gr: 'g', gramme: 'g', grammes: 'g', غرام: 'g', غ: 'g',
+  l: 'l', lt: 'l', litre: 'l', litres: 'l', لتر: 'l', m: 'm', metre: 'm', metres: 'm', متر: 'm', mm: 'mm', ملم: 'mm', cm: 'cm', سم: 'cm' };
+const mk = (x) => (/^\d+$/.test(x) ? { x, num: true, sk: '' } : UNITS[x] ? { x: UNITS[x], unit: true, sk: '' } : { x, sk: skeleton(x) });
+const tokens = (s) => normText(s).replace(/(\d)(\p{L})/gu, '$1 $2').replace(/(\p{L})(\d)/gu, '$1 $2').split(' ').filter((x) => x && x !== 'x' && x !== '×').map(mk);
 function prepare(p) {
   const t = tokens(p.name);
-  return { text: normText(p.name), toks: t.map((x) => ({ x, num: /^\d+$/.test(x), sk: skeleton(x) })), full: skeleton(p.name) };
+  return { text: normText(p.name), toks: t, full: skeleton(t.filter((x) => !x.num && !x.unit).map((x) => x.x).join('')) };
+}
+
+// "5 فيس 6" -> quantity 5 + "فيس 6": a leading number (digits or spoken: خمسة، cinq…) is ALWAYS the quantity
+const WORDS = { واحد: 1, وحده: 1, جوج: 2, اثنين: 2, اتنين: 2, زوج: 2, ثلاثه: 3, تلاته: 3, ثلاث: 3, اربعه: 4, ربعه: 4, خمسه: 5, سته: 6, سبعه: 7, ثمانيه: 8, تمنيه: 8, تسعه: 9, عشره: 10,
+  un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10 };
+const ARDIGITS = '٠١٢٣٤٥٦٧٨٩';
+export function parseSpoken(text) {
+  const t = String(text ?? '').replace(/[٠-٩]/g, (c) => ARDIGITS.indexOf(c)).replace(/(\d)[,،٫](\d)/g, '$1.$2').trim();
+  const m = t.match(/^(\d+(?:\.\d{1,3})?)(?:\s+|$)(.*)$/s);
+  let qty = null, rest = t;
+  if (m) { qty = m[1]; rest = m[2]; }
+  else {
+    const first = normText(t).split(' ')[0];
+    if (WORDS[first] && normText(t).split(' ').length > 1) { qty = String(WORDS[first]); rest = t.trim().split(/\s+/).slice(1).join(' '); }
+  }
+  if (qty !== null && !(Number(qty) > 0 && Number(qty) <= 9999)) qty = null;
+  return { qty, rest: rest.trim() };
 }
 function scoreAlt(heard, P) {
   const text = normText(heard); if (!text) return 0;
   if (text === P.text) return 1;
   let best = 0;
   if (text.length >= 2 && P.text.includes(text)) best = P.text.startsWith(text) ? 0.97 : 0.95;          // spelling already right
-  const ht = tokens(heard).map((x) => ({ x, num: /^\d+$/.test(x), sk: skeleton(x) })).filter((t) => t.num || t.sk);
+  const ht = tokens(heard).filter((t) => t.num || t.unit || t.sk);
   if (ht.length) {
-    const numHit = (h) => P.toks.reduce((b, t) => Math.max(b, t.x === h.x ? 1 : /^\d/.test(t.x) && t.x.startsWith(h.x) ? 0.85 : 0), 0);   // "6" fits "6x40"
+    const exact = (h) => (P.toks.some((t) => t.x === h.x && !!t.num === !!h.num) ? 1 : 0);
     let sum = 0;
     for (const h of ht) {
       let b = 0;
-      if (h.num) b = numHit(h); else for (const t of P.toks) if (!t.num) b = Math.max(b, sim(h.sk, t.sk));
+      if (h.num || h.unit) b = exact(h); else for (const t of P.toks) if (!t.num && !t.unit) b = Math.max(b, sim(h.sk, t.sk));
       sum += b;
     }
     const extra = Math.max(0, P.toks.length - ht.length);
     best = Math.max(best, sum / ht.length - Math.min(0.12, extra * 0.04));                                // shorter exact names first
-    const words = ht.filter((t) => !t.num), nums = ht.filter((t) => t.num);
+    const words = ht.filter((t) => !t.num && !t.unit), rest = ht.filter((t) => t.num || t.unit);
     if (words.length) {                                                                                   // whole phrase against the whole name
       const letters = sim(words.map((t) => t.sk).join(''), P.full) - Math.min(0.12, extra * 0.02);
-      const numScore = nums.length ? nums.reduce((a, h) => a + numHit(h), 0) / nums.length : 1;
-      best = Math.max(best, nums.length ? 0.7 * letters + 0.3 * numScore : letters);
+      const restScore = rest.length ? rest.reduce((a, h) => a + exact(h), 0) / rest.length : 1;
+      best = Math.max(best, rest.length ? 0.7 * letters + 0.3 * restScore : letters);
     }
   }
   return Math.min(best, 0.99);

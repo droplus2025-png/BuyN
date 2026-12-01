@@ -97,3 +97,85 @@ test('voice language is a setting limited to Darija or French', async () => {
   assert.equal((await owner.settings.get()).voice_lang, 'fr-FR');
   await assert.rejects(owner.settings.set('voice_lang', 'en-US'), (e) => e.code === 'BAD_VOICE_LANG');
 });
+
+import { parseSpoken } from './voice-match.js';
+test('voice quantity: the leading number is ALWAYS the quantity', () => {
+  assert.deepEqual(parseSpoken('5 فيس 6'), { qty: '5', rest: 'فيس 6' });
+  assert.deepEqual(parseSpoken('2 اطلس 30 كيلو'), { qty: '2', rest: 'اطلس 30 كيلو' });
+  assert.deepEqual(parseSpoken('٥ فيس'), { qty: '5', rest: 'فيس' });
+  assert.deepEqual(parseSpoken('2,5 سيليكون'), { qty: '2.5', rest: 'سيليكون' });
+  assert.deepEqual(parseSpoken('خمسة فيس'), { qty: '5', rest: 'فيس' });
+  assert.deepEqual(parseSpoken('جوج سيليكون'), { qty: '2', rest: 'سيليكون' });
+  assert.deepEqual(parseSpoken('trois clou'), { qty: '3', rest: 'clou' });
+  assert.deepEqual(parseSpoken('فيس 6'), { qty: null, rest: 'فيس 6' });      // the number is not first: part of the name
+  assert.deepEqual(parseSpoken('خمسة'), { qty: null, rest: 'خمسة' });        // a number alone is not a quantity
+  assert.equal(parseSpoken('0 فيس').qty, null);
+});
+
+test('voice quantity: engine returns quantity and product (size inside the name stays in the name)', async () => {
+  let n = Date.UTC(2026, 10, 30, 10, 0, 0);
+  const now = () => new Date((n += 1000));
+  const store = createMemoryStore(), auth = createAuth({ store, now });
+  const ownerS = await auth.setupOwner({ name: 'Owner', code: '1234' });
+  const eng = createEngine({ store, session: ownerS, now });
+  await eng.settings.init();
+  for (const name of ['Vis 6x40', 'Vis 8x60', 'Atlas 30kg', 'Atlas 50kg', 'Silicone']) await eng.products.create({ name, cat: '1' });
+  const a = await eng.products.voice([{ t: '5 فيس 6', c: 0.8 }]);
+  assert.equal(a.qty, '5');
+  assert.equal(a.items[0].product.name, 'Vis 6x40');
+  const b = await eng.products.voice([{ t: '2 اطلس 30 كيلو', c: 0.8 }]);
+  assert.equal(b.qty, '2');
+  assert.equal(b.items[0].product.name, 'Atlas 30kg');
+  assert.equal(b.confident, true);
+  const c = await eng.products.voice([{ t: 'خمسة سيليكون', c: 0.8 }]);
+  assert.equal(c.qty, '5');
+  assert.equal(c.items[0].product.name, 'Silicone');
+  const d = await eng.products.voice([{ t: 'سيليكون', c: 0.8 }]);
+  assert.equal(d.qty, null);
+});
+
+test('voice counters: one attempt = one outcome; success and speed are computed honestly', async () => {
+  let n = Date.UTC(2026, 10, 30, 10, 0, 0);
+  const now = () => new Date((n += 1000));
+  const store = createMemoryStore(), auth = createAuth({ store, now });
+  const ownerS = await auth.setupOwner({ name: 'Owner', code: '1234' });
+  const owner = createEngine({ store, session: ownerS, now });
+  await owner.settings.init();
+  const st = (kind, extra = {}) => owner.products.voiceStat({ lang: 'ar-MA', kind, ...extra });
+  await st('auto', { ms: 2000 }); await st('auto', { ms: 3000 }); await st('undo');          // 2 auto, 1 wrong
+  await st('listed'); await st('pick', { rank: 2, ms: 5000 });                               // listed, chosen at rank 2
+  await st('listed'); await st('pick', { rank: 5, ms: 7000 });                               // listed, chosen far down (not a top-3 hit)
+  await st('listed');                                                                        // listed, abandoned
+  await st('none');
+  await st('pickU', { rank: 1, ms: 9000 });                                                  // recovered after an undo: not a new attempt
+  const [r] = await owner.products.voiceStats();
+  assert.equal(r.tries, 6);                                // 2 auto + 3 listed + 1 none
+  assert.equal(r.top3, (1 + 1) / 6);                       // (2 auto - 1 undo) + rank-2 pick
+  assert.equal(r.undoRate, 0.5);
+  assert.equal(r.noneRate, 1 / 6);
+  assert.equal(r.avgSec, (2 + 3 + 5 + 7) / 4);             // auto and pick only
+  assert.equal(r.listed - r.picked, 1);                    // 3 listed - 2 picked (the pick after an undo is separate)
+});
+
+test('voice counters: per language, owner-only reading, reset, never synchronised', async () => {
+  let n = Date.UTC(2026, 10, 30, 10, 0, 0);
+  const now = () => new Date((n += 1000));
+  const store = createMemoryStore(), auth = createAuth({ store, now });
+  const ownerS = await auth.setupOwner({ name: 'Owner', code: '1234' });
+  const owner = createEngine({ store, session: ownerS, now });
+  await owner.settings.init();
+  await auth.addEmployee(ownerS, { name: 'Emp', code: '5678' });
+  const emp = createEngine({ store, session: await auth.login('5678'), now });
+  await emp.products.voiceStat({ lang: 'fr-FR', kind: 'auto', ms: 1500 });                  // an employee records...
+  await emp.products.voiceStat({ lang: 'xx', kind: 'bogus' });                              // ...garbage is ignored
+  await assert.rejects(emp.products.voiceStats(), (e) => e.code === 'PERMISSION_DENIED');   // ...but only the owner reads
+  const rows = await owner.products.voiceStats();
+  assert.deepEqual(rows.map((x) => x.lang), ['fr-FR']);
+  await owner.products.voiceStatsReset();
+  assert.deepEqual(await owner.products.voiceStats(), []);
+  const { isLocalOnly } = await import('./local-keys.js');
+  assert.equal(isLocalOnly('settings', 'voice_stats'), true);
+  assert.equal(isLocalOnly('settings', 'login_guard'), true);
+  assert.equal(isLocalOnly('settings', 'store_name'), false);
+  assert.equal(isLocalOnly('products', 'voice_stats'), false);
+});
