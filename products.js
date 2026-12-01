@@ -2,6 +2,7 @@
 import { fail } from './errors.js';
 import { parseScaled, parsePrice, parseQty, fmtPrice, fmtQty } from './money.js';
 import { audit, applyMovement } from './post.js';
+import { matchVoice, normText } from './voice-match.js';
 
 const nameKey = (s) => String(s).trim().toLowerCase();
 // sale price: max 2 decimals (like the database column)
@@ -125,6 +126,35 @@ export function productsApi(ctx) {
         if (!p || p.deleted_at) fail('UNKNOWN_PRODUCT', 'Unknown product');
         const u = await tx.update('products', id, { deleted_at: ctx.now().toISOString(), updated_at: ctx.now().toISOString() });
         await audit(ctx, tx, 'update', 'products', id, p, u);
+      });
+    },
+
+    // ---- voice search: what was heard (several guesses) -> nearest products; a correction is remembered (settings.voice_dict)
+    async voice(alts, limit = 5) {
+      ctx.access.require('view_stock');
+      return store.transaction(async (tx) => {
+        const all = await tx.find('products', (p) => !p.deleted_at);
+        const learned = (await tx.get('settings', 'voice_dict'))?.value || {};
+        return matchVoice(alts, all, learned, limit);
+      });
+    },
+    async voiceLearn(heard, productId) {
+      ctx.access.require('view_stock');
+      const keys = [...new Set((Array.isArray(heard) ? heard : [heard]).map((h) => normText(typeof h === 'string' ? h : h?.t)).filter((k) => k.length >= 2))].slice(0, 3);
+      if (!keys.length) return;
+      return store.transaction(async (tx) => {
+        const p = await tx.get('products', productId);
+        if (!p || p.deleted_at) return;
+        const cur = await tx.get('settings', 'voice_dict');
+        const d = { ...(cur?.value || {}) };
+        for (const k of keys) {
+          if (k === normText(p.name)) continue;                          // already the exact name: nothing to learn
+          d[k] = { ...(d[k] || {}), [p.sku]: ((d[k] || {})[p.sku] || 0) + 1 };
+        }
+        const names = Object.keys(d);
+        for (const k of names.slice(0, Math.max(0, names.length - 600))) delete d[k];       // the dictionary stays small (oldest forgotten)
+        const row = { value: d, updated_at: ctx.now().toISOString() };
+        if (cur) await tx.update('settings', 'voice_dict', row); else await tx.insert('settings', { key: 'voice_dict', ...row });
       });
     },
 

@@ -49,6 +49,8 @@ export async function renderAdmin(app) {
         ${[['store_name', 'اسم المحل'], ['store_phone', 'هاتف المحل'], ['store_address', 'العنوان'], ['thanks_text', 'عبارة الشكر'], ['currency', 'العملة (مثل DH)'], ['quick_sale_profit_pct', 'نسبة الربح في البيع السريع %']]
           .map(([k, l]) => `<div class="lbl">${l}</div><input class="inp cfg" data-k="${k}" value="${esc(c[k])}" ${k === 'quick_sale_profit_pct' ? 'inputmode="decimal"' : ''}>`).join('')}
         <label class="sw"><span>🔊 صوت أزرار شاشة البيع (بيب، وبيبان عند الدفع)</span><input type="checkbox" id="cfgBeep" ${c.sale_beep !== false ? 'checked' : ''}></label>
+        <label class="sw"><span>🎤 زر البحث الصوتي في شاشة البيع (يحتاج إنترنت)</span><input type="checkbox" id="cfgVoice" ${c.voice_search !== false ? 'checked' : ''}></label>
+        <label class="sw"><span>🎤 لغة الميكروفون</span><select id="cfgVLang" class="inp" style="max-width:55%"><option value="ar-MA" ${c.voice_lang !== 'fr-FR' ? 'selected' : ''}>عربية مغربية (دارجة)</option><option value="fr-FR" ${c.voice_lang === 'fr-FR' ? 'selected' : ''}>Français</option></select></label>
         <button class="btn gold" id="saveCfg" style="margin-top:8px;width:100%">حفظ الإعدادات</button></div>
 
       <div class="card"><div class="grp" style="margin-top:0">إحصائيات الأصناف</div>
@@ -184,6 +186,10 @@ export async function renderAdmin(app) {
         }
         const beepOn = $('#cfgBeep').checked;
         if (beepOn !== (c.sale_beep !== false)) await eng.settings.set('sale_beep', beepOn);
+        const voiceOn = $('#cfgVoice').checked;
+        if (voiceOn !== (c.voice_search !== false)) await eng.settings.set('voice_search', voiceOn);
+        const vl = $('#cfgVLang').value;
+        if (vl !== (c.voice_lang || 'ar-MA')) await eng.settings.set('voice_lang', vl);
         await app.refreshCfg(); toast('تم حفظ الإعدادات');
       } catch (e) { toast(errText(e), true, 3000); }
     };

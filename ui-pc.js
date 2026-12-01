@@ -3,6 +3,7 @@
 //   right   : fixed menu · centre : display + 3 modes + keypad · left : panel that follows the mode
 // Modes: calc (ordinary calculator) · quick (14+3×5+8 = lines, then pay) · inv (type a code, tap a result).
 // The category digit is never shown: a code is just a number to the seller.
+import { bindMic, voiceSupported } from './voice-ui.js';
 import { $, esc, toast, errText, openModal, confirmBox, showStrip, money, price4, qtyStr, priceShort, payWindow, afterSale, holdCart, heldLabel, pickHeld } from './ui-core.js';
 import { openExternal } from './ui-external.js';
 import { money as M } from './index.js';
@@ -45,9 +46,9 @@ export async function renderPc(app) {
   const eng = app.engine, cur = String(app.cfg?.currency || '').toLowerCase();
   const work = ensureShell(app, 'home');
   const S = (app.pc ||= { mode: localStorage.getItem('buyn_mode') || 'calc', expr: '', lines: [], cart: [], query: '', kb: 'num' });
-  let { mode, expr, lines, cart, query, kb } = S, rows = [], typing = false, busy = false, pending = 0;
+  let { mode, expr, lines, cart, query, kb } = S, rows = [], typing = false, busy = false, pending = 0, voiceHeard = [];
   work.innerHTML = `<div class="pc-sale"><main class="pc-center"><input id="disp" class="disp" dir="ltr" readonly inputmode="none" autocomplete="off">
-        <div class="modes"><button data-m="inv">بيع بالفاتورة</button><button data-m="quick">بيع سريع</button><button data-m="calc">آلة حاسبة</button></div>
+        <div class="modes"><button data-m="inv">بيع بالفاتورة</button><button data-m="quick">بيع سريع</button><button data-m="calc">آلة حاسبة</button>${app.cfg?.voice_search !== false && voiceSupported() ? '<button id="micpc" class="micpc" title="بحث صوتي">🎤</button>' : ''}</div>
         <div class="keys" id="keys" dir="ltr"></div></main><aside class="pc-left" id="left"></aside></div>`;
   const disp = $('#disp'), keys = $('#keys'), left = $('#left');
   const safe = (fn, dflt = 0) => { try { return fn(); } catch { return dflt; } };
@@ -115,14 +116,16 @@ export async function renderPc(app) {
     Object.assign(S, { mode, expr, lines, cart, query, kb }); try { localStorage.setItem('buyn_mode', mode); } catch { /* private mode */ }
     if (!typing) disp.value = text() || '0';
     disp.classList.toggle('empty', !text());
-    document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
+    document.querySelectorAll('.modes button[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
+    const mic = $('#micpc'); if (mic) mic.style.visibility = mode === 'inv' ? 'visible' : 'hidden';
     $('#kbm').classList.toggle('on', kb !== 'num'); $('#kbm').disabled = mode !== 'inv';
     paintKeys(); paintLeft(); applyHint();
   }
-  async function load() { if (mode === 'inv' && query) rows = await eng.products.search(query, 40).catch(() => []); paintLeft(); applyHint(); }
+  async function load() { if (mode === 'inv' && query && !voiceHeard.length) rows = await eng.products.search(query, 40).catch(() => []); paintLeft(); applyHint(); }
 
   // ---- keys
   function press(k) {
+    voiceHeard = [];                                              // typing again = normal search
     if (k === 'pay') return pay();
     if (k === '⌫') { if (mode === 'inv') query = query.slice(0, -1); else expr = expr.slice(0, -1); }
     else if (k === 'C') { expr = ''; query = ''; if (mode === 'quick') lines = []; }
@@ -147,6 +150,7 @@ export async function renderPc(app) {
     if (hit) addProduct(hit); else toast('لا نتائج', true, 1200);
   }
   function addProduct(p) {
+    if (voiceHeard.length) { eng.products.voiceLearn(voiceHeard, p.id).catch(() => {}); voiceHeard = []; }      // a correction is remembered
     const ex = cart.find((l) => l.productId === p.id);
     if (ex) ex.qty = String((Number(ex.qty) || 0) + 1); else cart.push({ kind: 'product', productId: p.id, sku: p.sku, name: p.name, qty: '1', price: price4(p.sale_price) });
     query = ''; rows = []; paint();
@@ -158,14 +162,33 @@ export async function renderPc(app) {
   keys.addEventListener('click', (e) => { const b = e.target.closest('.abc button'); if (b) { /* letters go through press() */ } });
 
   // ---- modes, keyboard, menu
-  document.querySelectorAll('.modes button').forEach((b) => b.addEventListener('click', async () => {
+  document.querySelectorAll('.modes button[data-m]').forEach((b) => b.addEventListener('click', async () => {
     const m = b.dataset.m; if (m === mode) return;
     if ((lines.length || cart.length) && !(await confirmBox('فاتورة غير مدفوعة', 'تغيير الوضع يمسحها؟', 'مسح', 'بقاء'))) return;
     mode = m; expr = ''; query = ''; lines = []; cart = []; rows = []; kb = 'num'; paint();
   }));
+  // voice search: confident -> added at once (with undo); otherwise the guesses fill the list, one click picks
+  bindMic($('#micpc'), async (alts) => {
+    if (mode !== 'inv') return;
+    const heard = (alts[0]?.t || '').trim();
+    if (/^\d+$/.test(heard)) { query = heard; voiceHeard = []; paint(); return load(); }
+    let r; try { r = await eng.products.voice(alts, 8); } catch { r = { items: [] }; }
+    if (!r.items.length) return toast(`لا نتيجة لـ «${heard}»`, true, 2200);
+    rows = r.items.map((x) => x.product); query = heard; voiceHeard = [];
+    if (r.confident) {
+      const p = rows[0], had = cart.find((l) => l.productId === p.id), prevQty = had?.qty;
+      addProduct(p);
+      showStrip({ ms: 4500, html: `🎤 أُضيف: <b>${esc(p.name)}</b>`, actions: [{ label: '↩ تراجع', cls: 'gold', onClick: () => {
+        if (had) had.qty = prevQty; else cart.splice(cart.findIndex((l) => l.productId === p.id), 1);
+        rows = r.items.map((x) => x.product); query = heard; voiceHeard = alts; paint();
+      } }] });
+      return;
+    }
+    voiceHeard = alts; paint();
+  }, () => app.cfg?.voice_lang);
   $('#kbm').onclick = () => { kb = kb === 'num' ? (app.cfg?.letters_layout === 'ar' ? 'ar' : 'latin') : 'num'; paint(); };
   $('#sysk').onclick = () => { typing = !typing; disp.readOnly = !typing; disp.inputMode = typing ? 'text' : 'none'; if (typing) { disp.value = text(); disp.focus(); } else { disp.blur(); paint(); } };
-  disp.addEventListener('input', () => { if (mode === 'inv') query = disp.value.trim(); else expr = disp.value; paintLeft(); load(); });
+  disp.addEventListener('input', () => { voiceHeard = []; if (mode === 'inv') query = disp.value.trim(); else expr = disp.value; paintLeft(); load(); });
   left.addEventListener('click', (e) => {
     const r = e.target.closest('.res'); if (r) return addProduct(rows.find((p) => p.id === r.dataset.id));
     if (e.target.id === 'holdb') { if (cart.length) holdCart(app, cart, total()).then((ok) => { if (ok) { cart = []; query = ''; rows = []; paint(); } }); return; }

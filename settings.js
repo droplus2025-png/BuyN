@@ -11,6 +11,8 @@ export const DEFAULT_SETTINGS = {
   low_stock_threshold: 5,
   letters_layout: 'latin',                                    // PC on-screen letters: 'latin' | 'ar'
   categories: { 0: 'عام', 1: '', 2: '', 3: '', 4: '', 5: '', 6: '', 7: '', 8: '', 9: '' },   // digit -> name (stats / stocktaking only)
+  voice_lang: 'ar-MA',                                        // language of the microphone: 'ar-MA' (Darija) | 'fr-FR' (French names)
+  voice_search: true,                                         // 🎤 voice search button on the sale screen (owner can switch it off)
   sale_beep: true,                                            // sale screen: bip on every button, double bip on pay
   invoice_template: {
     separator: '━━━━━━━━━━━━━━', show_phone: true, show_address: true, show_customer: true, bold_total: true,
@@ -46,6 +48,7 @@ export function settingsApi(ctx) {
       if (!EDITABLE.has(key)) fail('UNKNOWN_SETTING', `Unknown setting ${key}`);
       if (key === 'categories') { const ok = value && typeof value === 'object' && Object.keys(value).every((d) => /^[0-9]$/.test(d) && String(value[d]).length <= 30); if (!ok) fail('BAD_CATEGORIES', 'Categories: digits 0-9, names up to 30 characters'); }
       if (key === 'letters_layout' && !['latin', 'ar'].includes(value)) fail('BAD_LAYOUT', 'Letters layout: latin or ar');
+      if (key === 'voice_lang' && !['ar-MA', 'fr-FR'].includes(value)) fail('BAD_VOICE_LANG', 'Voice language: ar-MA or fr-FR');
       if (key === 'timezone') { try { new Intl.DateTimeFormat('en-GB', { timeZone: String(value) }); } catch { fail('BAD_TIMEZONE', 'Unknown time zone'); } }   // a wrong zone would stop every sale
       if (key === 'wa_country_code' && !/^[0-9]{1,4}$/.test(String(value))) fail('BAD_COUNTRY_CODE', 'Country code: digits only');
       if (key === 'low_stock_threshold' && !(Number(value) >= 0)) fail('BAD_NUMBER', 'Threshold must be 0 or more');
