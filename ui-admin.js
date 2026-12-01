@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from './settings.js';
 import { renderSyncCard } from './ui-sync.js';
 import { openChangeCode } from './ui-login.js';
 import { trendHtml, pickIndex } from './ui-trend.js';
+import { accordion, toggleAcc } from './ui-acc.js';
 
 const GROUPS = { sales: 'البيع', purchases: 'الشراء', returns: 'الإرجاع', money: 'المال والصندوق', stock: 'المخزون', other: 'أخرى' };
 
@@ -17,27 +18,19 @@ export async function renderAdmin(app) {
 
   // ---- chart at the top: unit buttons, curve switches, tap on the chart, tap on the store value
   const st = (app.trend ||= { unit: 'day', hidden: [], sel: null, data: null, sv: 0 });
-  const paintTrend = () => { const el = $('#trend'); if (el && st.data) el.innerHTML = trendHtml(st.data, st, st.sv, c.currency); };
+  const paintTrend = () => { const el = $('#trend'); if (el && st.data) el.innerHTML = trendHtml(st.data, st, c.currency); };
   async function loadTrend() {
-    try { [st.data, st.sv] = await Promise.all([eng.reports.trend({ unit: st.unit, count: 7 }), eng.reports.storeValue().then((v) => v.store_value)]); paintTrend(); }
+    try { st.data = await eng.reports.trend({ unit: st.unit, count: 7 }); paintTrend(); }
     catch (e) { const el = $('#trend'); if (el) el.innerHTML = `<div class="muted">تعذّر عرض المبيان: ${esc(errText(e))}</div>`; }
   }
   $('#b').addEventListener('click', async (e) => {
-    const t = e.target;
+    const t = e.target, a = t.closest('.accb');
+    if (a) return toggleAcc($('#b'), a, app);                               // a block button: its details open under it
     if (!t.closest('#trend')) return;
-    const u = t.closest('[data-tu]'), sk = t.closest('[data-ts]'), tv = t.closest('[data-tv]'), svg = t.closest('svg.trend');
+    const u = t.closest('[data-tu]'), sk = t.closest('[data-ts]'), svg = t.closest('svg.trend');
     if (u) { st.unit = u.dataset.tu; st.sel = null; return loadTrend(); }
     if (sk) { const k = sk.dataset.ts; st.hidden = st.hidden.includes(k) ? st.hidden.filter((x) => x !== k) : [...st.hidden, k]; return paintTrend(); }
     if (svg && st.data) { st.sel = pickIndex(svg, e.clientX, st.data.buckets.length); return paintTrend(); }
-    if (tv) {
-      const v = await eng.reports.storeValue();
-      openModal({ title: 'قيمة المحل', html: `
-        <div class="kv"><span>الصندوق</span><b>${money(v.cash)}</b></div>
-        <div class="kv"><span>المخزون (بسعر الشراء)</span><b>${money(v.stock)}</b></div>
-        <div class="kv"><span>ديون الزبناء</span><b>${money(v.customer_debts)}</b></div>
-        <div class="kv"><span>مستحقات الموردين</span><b>−${money(v.supplier_dues)}</b></div>
-        <div class="kv" style="font-size:1.2rem"><span>القيمة الإجمالية</span><b style="color:var(--gold)">${money(v.store_value)}</b></div>`, buttons: [{ label: 'إغلاق', cls: 'gold' }] });
-    }
   });
 
   async function draw() {
@@ -66,7 +59,7 @@ export async function renderAdmin(app) {
         <div class="kv" style="font-size:1.15rem"><span>صافي الربح</span><b style="color:var(--gold)">${money(t.net_profit)}</b></div>
         ${days.filter((x) => x.day !== todayKey).slice(0, 10).length ? `<div class="grp">الأيام السابقة</div>${days.filter((x) => x.day !== todayKey).slice(0, 10).map((x) => `<div class="kv"><span>${x.day}</span><span class="muted">مبيعات ${money(x.sales_total)}</span><b>${money(x.net_profit)}</b></div>`).join('')}` : ''}</div>
 
-      <div class="card"><div class="grp" style="margin-top:0">قيمة المحل الآن</div>
+      <div class="card" data-val="${(v.store_value / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${esc(c.currency)}"><div class="grp" style="margin-top:0">قيمة المحل الآن</div>
         <div class="kv"><span>الصندوق</span><b>${money(v.cash)}</b></div>
         <div class="kv"><span>المخزون (بسعر الشراء)</span><b>${money(v.stock)}</b></div>
         <div class="kv"><span>ديون الزبناء</span><b>${money(v.customer_debts)}</b></div>
@@ -136,6 +129,7 @@ export async function renderAdmin(app) {
         <button class="btn red" id="resetStock" style="margin-top:8px;width:100%">تصفير المخزون — يحذف كل المنتجات لإعادة استيرادها من Excel</button></div>`;
 
     if (app.sync) renderSyncCard(app, $('#syncCard'));
+    accordion($('#b'), app);                                              // every block becomes a button (handlers stay: the blocks are only moved)
 
     // ---- invoice template editor with live preview
     const readTpl = () => {

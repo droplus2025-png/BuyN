@@ -485,3 +485,22 @@ body.kb .c-lines{min-height:60px}body.kb .c-kpad{grid-auto-rows:44px}
 .tdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px;vertical-align:middle}
 .tchip .tdot{margin:0}
 svg.trend{display:block;touch-action:manipulation;cursor:pointer}
+
+/* v0.25.1: chart first-glance tiles + admin blocks as buttons */
+.ttiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.ttile{background:var(--panel2);border:2px solid var(--line);border-radius:14px;padding:6px 10px;display:flex;flex-direction:column;align-items:center;gap:1px}
+.ttile span{font-size:.85rem;font-weight:700}
+.ttile b{font-size:1.5rem;font-weight:800}
+.ttile b.up{color:var(--ok)} .ttile b.down{color:var(--red)} .ttile b.flat{color:var(--muted)}
+.ttile small{font-size:.7rem;color:var(--muted)}
+.trow{width:100%;background:none;border:0;border-bottom:1px solid #1f3a80;color:inherit;font:inherit;text-align:inherit;cursor:pointer}
+#trend{grid-column:1/-1}
+.acc{align-self:start}
+.accb{width:100%;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 14px;font-weight:800;font-size:1.05rem;color:var(--text);text-align:start}
+.accb span{flex:1}
+.accb .accv{color:var(--gold);font-size:1.25rem;letter-spacing:.02em}
+.accb i{font-style:normal;color:var(--muted);transition:transform .15s}
+.acc.open .accb{border-color:var(--gold2)} .acc.open .accb i{transform:rotate(180deg)}
+.accbody{margin-top:6px}
+.accbody[hidden]{display:none!important}
+.accbody > .grp:first-child{display:none}

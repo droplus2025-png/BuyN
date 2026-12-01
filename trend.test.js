@@ -83,3 +83,15 @@ test('trend: a quick sale not yet detailed is flagged as an ESTIMATE; owner only
   await assert.rejects(emp.reports.trend({ unit: 'day' }), (e) => e.code === 'PERMISSION_DENIED');
   await assert.rejects(owner.reports.trend({ unit: 'year' }), (e) => e.code === 'BAD_UNIT');
 });
+
+import { direction } from './trend.js';
+test('direction: up / down / flat from the finished periods only (the current one is ignored)', () => {
+  const cur = [false, false, false, false, false, false, true];
+  assert.deepEqual(direction([100, 110, 120, 140, 150, 160, 5], cur), { dir: 'up', h: 3, pct: 36 });     // the unfinished last value (5) must not make it "fall"
+  assert.equal(direction([160, 150, 140, 120, 110, 100, 900], cur).dir, 'down');
+  assert.equal(direction([100, 101, 99, 100, 101, 100, 0], cur).dir, 'flat');
+  assert.equal(direction([0, 0, 0, 0, 0, 0, 0], cur).dir, 'flat');
+  assert.equal(direction([-50, -30, -10, 20, 40, 60, 0], cur).pct, null);                              // from a loss: no misleading percentage
+  assert.equal(direction([-50, -30, -10, 20, 40, 60, 0], cur).dir, 'up');
+  assert.equal(direction([100], [true]).dir, 'none');                                                   // not enough finished periods
+});

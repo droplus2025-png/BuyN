@@ -27,3 +27,15 @@ export function buckets(unit, count, todayKey) {
   }
   return out;
 }
+
+// Is the line going up? Average of the LAST finished periods against the FIRST ones (the current period is unfinished: it is ignored,
+// otherwise every line would seem to fall at the end of the day). values: oldest -> newest, in cents.
+export function direction(values, current) {
+  const done = values.filter((_, i) => !current[i]), h = Math.floor(done.length / 2);
+  if (h < 1) return { dir: 'none', h: 0, pct: null };
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const early = mean(done.slice(0, h)), late = mean(done.slice(-h)), scale = Math.max(Math.abs(early), Math.abs(late));
+  if (scale === 0) return { dir: 'flat', h, pct: 0 };
+  const rel = (late - early) / scale;
+  return { dir: rel > 0.03 ? 'up' : rel < -0.03 ? 'down' : 'flat', h, pct: early > 0 ? Math.round(((late - early) / early) * 100) : null };
+}
