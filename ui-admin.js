@@ -71,6 +71,8 @@ export async function renderAdmin(app) {
           .map(([k, l]) => `<div class="lbl">${l}</div><input class="inp cfg" data-k="${k}" value="${esc(c[k])}" ${k === 'quick_sale_profit_pct' ? 'inputmode="decimal"' : ''}>`).join('')}
         <label class="sw"><span>🔊 صوت أزرار شاشة البيع (بيب، وبيبان عند الدفع)</span><input type="checkbox" id="cfgBeep" ${c.sale_beep !== false ? 'checked' : ''}></label>
         <label class="sw"><span>🎤 زر البحث الصوتي في شاشة البيع (يحتاج إنترنت)</span><input type="checkbox" id="cfgVoice" ${c.voice_search !== false ? 'checked' : ''}></label>
+        <label class="sw"><span>🔤 لغة أسماء المنتجات (القاموس)</span><select id="cfgNameLang" class="inp" style="max-width:55%"><option value="fr" ${c.name_lang !== 'ar' ? 'selected' : ''}>Français</option><option value="ar" ${c.name_lang === 'ar' ? 'selected' : ''}>العربية</option></select></label>
+        <label class="sw"><span>🎤 ميكروفون مفتوح: يبقى يسمع، وكل جملة = منتج (توقف قصير بين المنتجات)</span><input type="checkbox" id="cfgVoiceOpen" ${c.voice_open !== false ? 'checked' : ''}></label>
         <label class="sw"><span>🎤 لغة الميكروفون</span><select id="cfgVLang" class="inp" style="max-width:55%"><option value="ar-MA" ${c.voice_lang !== 'fr-FR' ? 'selected' : ''}>عربية مغربية (دارجة)</option><option value="fr-FR" ${c.voice_lang === 'fr-FR' ? 'selected' : ''}>Français</option></select></label>
         <button class="btn gold" id="saveCfg" style="margin-top:8px;width:100%">حفظ الإعدادات</button>
         <button class="btn" id="voiceStats" style="margin-top:8px;width:100%">📊 إحصاءات البحث الصوتي (هذا الجهاز)</button></div>
@@ -227,6 +229,10 @@ export async function renderAdmin(app) {
         if (beepOn !== (c.sale_beep !== false)) await eng.settings.set('sale_beep', beepOn);
         const voiceOn = $('#cfgVoice').checked;
         if (voiceOn !== (c.voice_search !== false)) await eng.settings.set('voice_search', voiceOn);
+        const nl = $('#cfgNameLang').value;
+        if (nl !== (c.name_lang === 'ar' ? 'ar' : 'fr')) { const r = await eng.products.setNameLanguage(nl); toast(`تغيّر اسم ${r.renamed} منتج`, false, 2500); }
+        const vo = $('#cfgVoiceOpen').checked;
+        if (vo !== (c.voice_open !== false)) await eng.settings.set('voice_open', vo);
         const vl = $('#cfgVLang').value;
         if (vl !== (c.voice_lang || 'ar-MA')) await eng.settings.set('voice_lang', vl);
         await app.refreshCfg(); toast('تم حفظ الإعدادات');

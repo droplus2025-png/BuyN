@@ -2,7 +2,8 @@
 import { fail } from './errors.js';
 import { parseScaled, parsePrice, parseQty, fmtPrice, fmtQty } from './money.js';
 import { audit, applyMovement } from './post.js';
-import { matchVoice, normText, parseSpoken } from './voice-match.js';
+import { DICTIONARY } from './dictionary-data.js';
+import { matchVoice, normText, parseSpoken, splitSynonyms } from './voice-match.js';
 
 const nameKey = (s) => String(s).trim().toLowerCase();
 // sale price: max 2 decimals (like the database column)
@@ -50,6 +51,23 @@ export async function productForReturnedExternal(ctx, tx, line, edit = {}) {
   await audit(ctx, tx, 'insert', 'products', p.id, null, p);
   return { id: p.id, cost };
 }
+
+// Synonyms of a product (what the sellers really say: جبص = جبس = كبس = platre): one settings row per product, key syn:<product id>.
+// It travels with the normal synchronisation and with the backup; a deleted product keeps its row (restore brings it back).
+const SYN = 'syn:';
+async function synMap(tx) {
+  const m = new Map();
+  for (const r of await tx.find('settings', (x) => String(x.key).startsWith(SYN))) m.set(String(r.key).slice(SYN.length), r.value?.w || []);
+  return m;
+}
+async function writeSyn(ctx, tx, id, list) {
+  const cur = await tx.get('settings', SYN + id), row = { value: { w: list }, updated_at: ctx.now().toISOString() };
+  if (cur) await tx.update('settings', SYN + id, row); else await tx.insert('settings', { key: SYN + id, ...row });
+}
+
+const isEmpty = (p) => !p.deleted_at && !Number(p.qty) && !Number(p.purchase_price) && !Number(p.sale_price);   // does not exist in the shop (yet)
+async function hidingEmpty(tx) { return (await tx.get('settings', 'hide_empty'))?.value === true; }
+const entryName = (e, lang) => (lang === 'ar' && e.ar ? e.ar : e.fr);
 
 export function productsApi(ctx) {
   const { store } = ctx;
@@ -129,11 +147,122 @@ export function productsApi(ctx) {
       });
     },
 
+    // ---- synonyms (the dictionary of the shop). Anybody who can see the stock can add words; the owner can paste a whole table.
+    async synonyms(id) {
+      ctx.access.require('view_stock');
+      return store.transaction(async (tx) => (await synMap(tx)).get(id) || []);
+    },
+    async allSynonyms() {                                                  // { productId: [words] } for the stock screen
+      ctx.access.require('view_stock');
+      return store.transaction(async (tx) => Object.fromEntries([...(await synMap(tx))].filter(([, w]) => w.length)));
+    },
+    async setSynonyms(id, input) {                                          // replaces the list of this product
+      ctx.access.require('view_stock');
+      const list = splitSynonyms(input);
+      return store.transaction(async (tx) => {
+        const p = await tx.get('products', id);
+        if (!p || p.deleted_at) fail('UNKNOWN_PRODUCT', 'Unknown product');
+        await writeSyn(ctx, tx, id, list.filter((w) => normText(w) !== normText(p.name)));     // the name itself is already known
+        return (await synMap(tx)).get(id) || [];
+      });
+    },
+    // paste of the dictionary table: rows = [{ name, synonyms }] (name = product name in the stock). Words are ADDED, nothing is erased.
+    async importSynonyms(rows) {
+      ctx.access.require('manage_stock');
+      return store.transaction(async (tx) => {
+        const all = await tx.find('products', (p) => !p.deleted_at), syn = await synMap(tx);
+        const report = { products: 0, words: 0, missing: [] };
+        for (const r of rows || []) {
+          const name = String(r.name ?? '').trim(); if (!name) continue;
+          const words = splitSynonyms(r.synonyms); if (!words.length) continue;
+          const p = all.find((x) => nameKey(x.name) === nameKey(name));
+          if (!p) { report.missing.push(name); continue; }
+          const have = syn.get(p.id) || [], keys = new Set([normText(p.name), ...have.map(normText)]);
+          const add = words.filter((w) => !keys.has(normText(w)));
+          if (!add.length) continue;
+          const merged = [...have, ...add].slice(0, 40);
+          await writeSyn(ctx, tx, p.id, merged); syn.set(p.id, merged);
+          report.products++; report.words += add.length;
+        }
+        await audit(ctx, tx, 'import', 'synonyms', null, null, { products: report.products, words: report.words });
+        return report;
+      });
+    },
+
+    // ---- the dictionary of the program fills the stock of the shop (nothing of it is ever shown as a dictionary).
+    // Entries not yet applied (v > applied version) become products: quantity 0, prices 0, name in the chosen language, the other name
+    // and the synonyms kept as words for the voice search. Fixed id + fixed code: two devices of one shop produce the SAME rows.
+    // Nothing the shop changed is touched: a name already in the stock, a code already used or a product already seeded (even deleted) is skipped.
+    async seedDictionary() {
+      if (!ctx.access.all().manage_stock) return { added: 0, version: null };
+      return store.transaction(async (tx) => {
+        const applied = Number((await tx.get('settings', 'dict_version'))?.value) || 0;
+        if (DICTIONARY.version <= applied) return { added: 0, version: applied };
+        const lang = (await tx.get('settings', 'name_lang'))?.value === 'ar' ? 'ar' : 'fr', t = ctx.now().toISOString();
+        const live = await tx.find('products', (p) => !p.deleted_at), names = new Set(live.map((p) => nameKey(p.name)));
+        let added = 0;
+        for (const e of DICTIONARY.entries) {
+          if (e.v <= applied) continue;
+          const id = `dict-${e.sku}`;
+          if (await tx.get('products', id)) continue;
+          const name = entryName(e, lang), other = lang === 'ar' ? e.fr : e.ar;
+          if (!CODE_RE.test(e.sku) || names.has(nameKey(name)) || (await tx.get('sku_registry', e.sku))) continue;
+          const p = await tx.insert('products', { id, sku: e.sku, cat: catOf(e.sku), num: numOf(e.sku), name, dict_sku: e.sku,
+            purchase_price: 0, sale_price: 0, qty: 0, deleted_at: null, origin_device: ctx.deviceId ?? null, created_at: t, updated_at: t });
+          await reserveSku(ctx, tx, e.sku, id); names.add(nameKey(name)); added++;
+          const words = splitSynonyms([other || '', e.syn || ''].join('\n')).filter((w) => normText(w) !== normText(name));
+          if (words.length) await writeSyn(ctx, tx, id, words);
+        }
+        const cur = await tx.get('settings', 'dict_version'), row = { value: DICTIONARY.version, updated_at: t };
+        if (cur) await tx.update('settings', 'dict_version', row); else await tx.insert('settings', { key: 'dict_version', ...row });
+        return { added, version: DICTIONARY.version };
+      });
+    },
+    // French <-> Arabic names of the products that came from the dictionary and that the shop did not rename. The old name stays a synonym.
+    async setNameLanguage(lang) {
+      ctx.access.requireOwner();
+      if (lang !== 'fr' && lang !== 'ar') fail('BAD_LANGUAGE', 'fr or ar');
+      return store.transaction(async (tx) => {
+        const t = ctx.now().toISOString(), cur = await tx.get('settings', 'name_lang');
+        if (cur) await tx.update('settings', 'name_lang', { value: lang, updated_at: t }); else await tx.insert('settings', { key: 'name_lang', value: lang, updated_at: t });
+        const live = await tx.find('products', (p) => !p.deleted_at), used = new Set(live.map((p) => nameKey(p.name))), syn = await synMap(tx);
+        let renamed = 0;
+        for (const p of live) {
+          const e = p.dict_sku && DICTIONARY.entries.find((x) => x.sku === p.dict_sku); if (!e) continue;
+          const want = entryName(e, lang);
+          if (nameKey(p.name) === nameKey(want)) continue;
+          if (![e.fr, e.ar].some((n) => n && nameKey(n) === nameKey(p.name))) continue;                  // renamed by the shop: not touched
+          if (used.has(nameKey(want))) continue;
+          const u = await tx.update('products', p.id, { name: want, updated_at: t });
+          used.delete(nameKey(p.name)); used.add(nameKey(want)); renamed++;
+          await audit(ctx, tx, 'update', 'products', p.id, p, u);
+          const words = splitSynonyms([...(syn.get(p.id) || []), p.name].join('\n')).filter((w) => normText(w) !== normText(want));
+          await writeSyn(ctx, tx, p.id, words);
+        }
+        return { renamed };
+      });
+    },
+    // products that do not exist in the shop: quantity 0 and both prices 0 (hide them with the setting hide_empty, or delete them here)
+    async emptyCount() {
+      ctx.access.require('view_stock');
+      return store.transaction(async (tx) => (await tx.find('products', isEmpty)).length);
+    },
+    async removeEmpty() {                                                  // soft delete, the codes stay reserved, history is untouched
+      ctx.access.require('manage_stock');
+      return store.transaction(async (tx) => {
+        const t = ctx.now().toISOString(), list = await tx.find('products', isEmpty);
+        for (const p of list) { const u = await tx.update('products', p.id, { deleted_at: t, updated_at: t }); await audit(ctx, tx, 'update', 'products', p.id, p, u); }
+        return { removed: list.length };
+      });
+    },
+
     // ---- voice search: what was heard (several guesses) -> nearest products; a correction is remembered (settings.voice_dict)
     async voice(alts, limit = 5) {
       ctx.access.require('view_stock');
       return store.transaction(async (tx) => {
-        const all = await tx.find('products', (p) => !p.deleted_at);
+        const syn = await synMap(tx);
+        const hide = await hidingEmpty(tx);
+        const all = (await tx.find('products', (p) => !p.deleted_at && !(hide && isEmpty(p)))).map((p) => ({ ...p, aliases: syn.get(p.id) || [] }));
         const learned = (await tx.get('settings', 'voice_dict'))?.value || {};
         // the leading number is the quantity; the rest is the product
         let qty = null, qc = -1; const cleaned = [];
@@ -295,8 +424,10 @@ export function productsApi(ctx) {
       ctx.access.require('view_stock');
       const q = String(text ?? '').trim().toLowerCase();
       return store.transaction(async (tx) => {
-        const all = (await tx.find('products', p => !p.deleted_at));
-        const hit = !q ? all : /^\d+$/.test(q) ? all.filter(p => p.sku.startsWith(q)) : all.filter(p => p.name.toLowerCase().includes(q));
+        const hide = await hidingEmpty(tx);
+        const all = (await tx.find('products', p => !p.deleted_at && !(hide && isEmpty(p))));
+        const syn = !q || /^\d+$/.test(q) ? null : await synMap(tx);
+        const hit = !q ? all : /^\d+$/.test(q) ? all.filter(p => p.sku.startsWith(q)) : all.filter(p => p.name.toLowerCase().includes(q) || (syn.get(p.id) || []).some((w) => w.toLowerCase().includes(q)));
         return hit.sort((a, b) => skuCmp(a.sku, b.sku)).slice(0, limit);
       });
     },

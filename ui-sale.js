@@ -21,6 +21,7 @@ export async function renderSale(app) {   // "بيع بالفاتورة": the no
   let busy = false;
   let rows = [];            // stock list shown (filtered by the search)
   let voiceHeard = [], voiceQty = 1, voiceT0 = 0, voiceFromUndo = false;
+  const vq = [];             // open microphone: phrases the program was NOT sure about, waiting for the seller (the confident ones went straight to the cart)
   const stat = (kind, extra = {}) => eng.products.voiceStat({ lang: app.cfg?.voice_lang || 'ar-MA', kind, ...extra }).catch(() => {});   // counters never slow or break a sale      // while the list shows voice results: what was heard (kept to learn the correction)
 
   mount(`<div class="screen">${header('بيع')}
@@ -141,7 +142,9 @@ export async function renderSale(app) {   // "بيع بالفاتورة": the no
     const q = query.toLowerCase();
     const exact = (p) => !!q && (/^\d+$/.test(q) ? p.sku === q : p.name.toLowerCase() === q);
     const inCart = (p) => { const l = cart.find((x) => x.kind === 'product' && x.productId === p.id); return l ? `<span class="inc">×${esc(l.qty)}</span>` : ''; };
-    list.innerHTML = (voiceHeard.length ? `<div class="muted s-heard">🎤 ${voiceQty > 1 ? esc(voiceQty) + ' × ' : ''}«${esc(voiceHeard[0].t)}» — المس المنتج الصحيح</div>` : '') + (rows.length ? rows.map((p) => `
+    const bar = voiceHeard.length ? `<div class="muted s-heard">🎤 ${voiceQty > 1 ? esc(voiceQty) + ' × ' : ''}«${esc(voiceHeard[0].t)}» — المس المنتج الصحيح${vq.length > 1 ? ` · (+${vq.length - 1} بالانتظار)` : ''} <button class="btn" id="vskip" style="padding:2px 10px">تخطّي</button></div>`
+    : vq.length ? `<button class="btn" id="pendgo" style="width:100%;margin:4px 0">🎤 ${vq.length} بالانتظار — المس للمراجعة</button>` : '';
+  list.innerHTML = bar + (rows.length ? rows.map((p) => `
       <button class="res rs ${exact(p) ? 'exact' : ''}" data-id="${p.id}"><span class="rn"><b class="sku">${p.sku}</b>- ${esc(p.name)}${inCart(p)}</span>
         <span class="rv">${priceShort(p.sale_price)}${esc(cur)}</span>
         <span class="rc"><span class="ra">A${priceShort(p.purchase_price)}</span><span class="rq ${p.qty <= 0 ? 'neg' : ''}">Q${qtyStr(p.qty) || 0}</span></span></button>`).join('')
@@ -155,14 +158,16 @@ export async function renderSale(app) {   // "بيع بالفاتورة": the no
   // touching the yellow area = no quick sale any more; touching a product adds it to the cart at once
   list.addEventListener('pointerdown', (e) => { if (e.target.closest('.res') && document.activeElement === qIn) e.preventDefault(); });   // keep the keyboard open between two products
   list.addEventListener('click', (e) => {
+    if (e.target.closest('#pendgo')) return showPending();
+    if (e.target.closest('#vskip')) { vq.shift(); return vq.length ? showPending() : loadRows(); }
     const b = e.target.closest('.res');
     if (b) {
       const p = rows.find((r) => r.id === b.dataset.id), heard = voiceHeard;
       if (heard.length && p) {
         eng.products.voiceLearn(heard, p.id).catch(() => {});
         stat(voiceFromUndo ? 'pickU' : 'pick', { rank: rows.findIndex((r) => r.id === p.id) + 1, ms: performance.now() - voiceT0 });
-        addProduct(p, voiceQty); return loadRows();
-      }   // a correction is remembered
+        addProduct(p, voiceQty); vq.shift(); return vq.length ? showPending() : loadRows();
+      }   // a correction is remembered; then the next waiting phrase
       return addProduct(p);
     }
     if (!isNormal()) { normal = true; draw(); }
@@ -179,26 +184,32 @@ export async function renderSale(app) {   // "بيع بالفاتورة": the no
     else if (query) { query = ''; qIn.value = ''; loadRows(); }
   }
 
-  // ---- voice search: confident -> added at once (with undo); otherwise the best guesses fill the list, one tap picks
+  // ---- voice search: confident -> added at once (with undo); otherwise the guesses wait in a queue, one tap picks.
+  //      Open microphone: every phrase is one product; the seller keeps talking and checks the screen lightly afterwards.
+  function showPending() {
+    const it = vq[0]; if (!it) return loadRows();
+    rows = it.rows; voiceHeard = it.alts; voiceQty = it.qty; voiceT0 = it.t0; voiceFromUndo = !!it.undo;
+    qIn.value = ''; query = ''; renderList();
+  }
   async function onVoice(alts, t0 = performance.now()) {
     const heard = (alts[0]?.t || '').trim(), digits = heard.replace(/[\s٠-٩]/g, (c) => (c === ' ' ? '' : String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))));
     if (/^\d+$/.test(digits)) { qIn.value = digits; query = digits; return loadRows(); }                       // a spoken code
     let r; try { r = await eng.products.voice(alts, window.matchMedia('(min-width: 900px)').matches ? 8 : 6); } catch { r = { items: [] }; }
     if (!r.items.length) { stat('none'); return toast(`لا نتيجة لـ «${heard}»`, true, 2200); }
-    voiceT0 = t0; voiceFromUndo = false;
-    qIn.value = ''; query = ''; rows = r.items.map((x) => x.product); voiceQty = Number(r.qty) || 1;
+    const item = { rows: r.items.map((x) => x.product), alts: r.alts, qty: Number(r.qty) || 1, t0 };
     if (r.confident) {
-      const p = rows[0], had = cart.find((l) => l.kind === 'product' && l.productId === p.id), prevQty = had?.qty;
-      addProduct(p, voiceQty); stat('auto', { ms: performance.now() - t0 });
-      showStrip({ ms: 4500, html: `🎤 أُضيف: ${voiceQty > 1 ? `${esc(voiceQty)} × ` : ''}<b>${esc(p.name)}</b>`, actions: [{ label: '↩ تراجع', cls: 'gold', onClick: () => {
+      const p = item.rows[0], had = cart.find((l) => l.kind === 'product' && l.productId === p.id), prevQty = had?.qty;
+      addProduct(p, item.qty); stat('auto', { ms: performance.now() - t0 });
+      showStrip({ ms: 4500, html: `🎤 أُضيف: ${item.qty > 1 ? `${esc(item.qty)} × ` : ''}<b>${esc(p.name)}</b>`, actions: [{ label: '↩ تراجع', cls: 'gold', onClick: () => {
         if (had) had.qty = prevQty; else cart.splice(cart.findIndex((l) => l.kind === 'product' && l.productId === p.id), 1);
-        stat('undo'); voiceFromUndo = true; normal = true; draw(); voiceHeard = r.alts; renderList();                                                      // wrong one: pick the right one from the guesses
+        stat('undo'); normal = true; draw(); vq.unshift({ ...item, undo: true }); showPending();                    // wrong one: pick the right one from the guesses
       } }] });
       return;
     }
-    stat('listed'); voiceHeard = r.alts; renderList();
+    stat('listed'); vq.push(item);
+    if (voiceHeard.length) renderList(); else showPending();
   }
-  bindMic($('#mic'), onVoice, () => app.cfg?.voice_lang);
+  bindMic($('#mic'), onVoice, () => app.cfg?.voice_lang, () => app.cfg?.voice_open !== false);
 
   // ---- search
   let t;

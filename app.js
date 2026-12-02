@@ -47,6 +47,7 @@ app.startSession = async (session) => {
   app.session = session;
   app.engine = createEngine({ store: app.store, session, deviceId, mainOnly: () => app.sync?.role !== 'secondary' });
   await app.engine.settings.init();
+  await app.engine.products.seedDictionary().catch(() => {});                      // a new shop gets the products of the dictionary (owner only, once per dictionary version)
   app.cfg = await app.engine.settings.get();
   app.go('home');
 };

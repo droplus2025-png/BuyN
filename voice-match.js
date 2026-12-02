@@ -46,28 +46,51 @@ const sim = (a, b) => (!a || !b ? 0 : Math.max(0, 1 - dist(a, b) / Math.max(a.le
 // units, spoken or written, compare as exact tokens ("30 كيلو" = "30kg")
 const UNITS = { kg: 'kg', kilo: 'kg', kilos: 'kg', كيلو: 'kg', كيلوغرام: 'kg', كغ: 'kg', كلغ: 'kg', g: 'g', gr: 'g', gramme: 'g', grammes: 'g', غرام: 'g', غ: 'g',
   l: 'l', lt: 'l', litre: 'l', litres: 'l', لتر: 'l', m: 'm', metre: 'm', metres: 'm', متر: 'm', mm: 'mm', ملم: 'mm', cm: 'cm', سم: 'cm' };
-const mk = (x) => (/^\d+$/.test(x) ? { x, num: true, sk: '' } : UNITS[x] ? { x: UNITS[x], unit: true, sk: '' } : { x, sk: skeleton(x) });
+// Arabic spoken numbers inside a name ("طيرفون العشرة" = terfon 10): they compare as the digits
+const NUMW = { عشره: 10, احداش: 11, طناش: 12, ثلطاش: 13, ثلتاش: 13, تلطاش: 13, ربعطاش: 14, خمسطاش: 15, سطاش: 16, سبعطاش: 17, تمنطاش: 18, تسعطاش: 19,
+  عشرين: 20, ثلاثين: 30, تلاتين: 30, اربعين: 40, ربعين: 40, خمسين: 50, ستين: 60, سبعين: 70, ثمانين: 80, تمانين: 80, تسعين: 90, ميه: 100, مايه: 100, مئه: 100,
+  اثنين: 2, جوج: 2, ثلاثه: 3, تلاته: 3, اربعه: 4, ربعه: 4, خمسه: 5, سته: 6, سبعه: 7, ثمانيه: 8, تمنيه: 8, تسعه: 9 };
+// Arabic words: the article "ال" and the plural "ات" are dropped on BOTH sides (heard words and stock words), so فيسات = فيس, الجوبيتر = جوبيتر
+const stem = (x) => {
+  if (!/[\u0600-\u06FF]/.test(x)) return x;
+  let w = x; if (w.length > 4 && w.startsWith('ال')) w = w.slice(2);
+  if (NUMW[w]) return w;
+  if (w.length > 3 && w.endsWith('ات')) w = w.slice(0, -2);
+  return w;
+};
+const mk = (x0) => { const x = stem(x0); return /^\d+$/.test(x) ? { x, num: true, sk: '' } : NUMW[x] ? { x: String(NUMW[x]), num: true, sk: '' } : UNITS[x] ? { x: UNITS[x], unit: true, sk: '' } : { x, sk: skeleton(x) }; };
 const tokens = (s) => normText(s).replace(/(\d)(\p{L})/gu, '$1 $2').replace(/(\p{L})(\d)/gu, '$1 $2').split(' ').filter((x) => x && x !== 'x' && x !== '×').map(mk);
-function prepare(p) {
-  const t = tokens(p.name);
-  return { text: normText(p.name), toks: t, full: skeleton(t.filter((x) => !x.num && !x.unit).map((x) => x.x).join('')) };
+function prepareName(name) {
+  const t = tokens(name);
+  return { text: normText(name), toks: t, full: skeleton(t.filter((x) => !x.num && !x.unit).map((x) => x.x).join('')) };
 }
+// a product is known by its name AND by its synonyms (p.aliases): the best of them counts
+const prepare = (p) => [prepareName(p.name), ...(p.aliases || []).map(prepareName)];
 
 // "5 فيس 6" -> quantity 5 + "فيس 6": a leading number (digits or spoken: خمسة، cinq…) is ALWAYS the quantity
 const WORDS = { واحد: 1, وحده: 1, جوج: 2, اثنين: 2, اتنين: 2, زوج: 2, ثلاثه: 3, تلاته: 3, ثلاث: 3, اربعه: 4, ربعه: 4, خمسه: 5, سته: 6, سبعه: 7, ثمانيه: 8, تمنيه: 8, تسعه: 9, عشره: 10,
   un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10 };
 const ARDIGITS = '٠١٢٣٤٥٦٧٨٩';
+const FILLERS = new Set(['عطيني', 'اعطيني', 'عطني', 'بغيت', 'زيد', 'زيدني', 'donne', 'donnez', 'ajoute', 'ajouter', 'veux']);
+const FRACTION = { نص: 0.5, نصف: 0.5, demi: 0.5, ربع: 0.25 };
+// after the quantity: "كيلو" / "متر" / "لتر" are only units of the quantity, never part of the name
+function cleanRest(rest) {
+  const w = rest.trim().split(/\s+/).filter(Boolean);
+  while (w.length > 1 && (FILLERS.has(normText(w[0])) || UNITS[normText(w[0])])) w.shift();
+  return w.join(' ');
+}
 export function parseSpoken(text) {
   const t = String(text ?? '').replace(/[٠-٩]/g, (c) => ARDIGITS.indexOf(c)).replace(/(\d)[,،٫](\d)/g, '$1.$2').trim();
   const m = t.match(/^(\d+(?:\.\d{1,3})?)(?:\s+|$)(.*)$/s);
   let qty = null, rest = t;
   if (m) { qty = m[1]; rest = m[2]; }
   else {
-    const first = normText(t).split(' ')[0];
-    if (WORDS[first] && normText(t).split(' ').length > 1) { qty = String(WORDS[first]); rest = t.trim().split(/\s+/).slice(1).join(' '); }
+    const ws = normText(t).split(' '), first = ws[0];
+    if (WORDS[first] && ws.length > 1) { qty = String(WORDS[first]); rest = t.trim().split(/\s+/).slice(1).join(' '); }
+    else if (FRACTION[first] && ws.length > 2 && UNITS[ws[1]]) { qty = String(FRACTION[first]); rest = t.trim().split(/\s+/).slice(1).join(' '); }   // "نص كيلو سيما" = 0.5
   }
   if (qty !== null && !(Number(qty) > 0 && Number(qty) <= 9999)) qty = null;
-  return { qty, rest: rest.trim() };
+  return { qty, rest: cleanRest(rest) };
 }
 function scoreAlt(heard, P) {
   const text = normText(heard); if (!text) return 0;
@@ -102,19 +125,47 @@ export function matchVoice(alts, products, learned = {}, limit = 5) {
   const keys = list.map((a) => normText(a.t));
   const out = [];
   for (const p of products) {
-    const P = prepare(p); let best = 0, agree = 0, learnedHit = 0;
+    const Ps = prepare(p); let best = 0, agree = 0, learnedHit = 0, exact = false;
     list.forEach((a, i) => {
-      const s = scoreAlt(a.t, P) * (0.9 + 0.1 * Math.min(1, Math.max(0, a.c)));
+      let s = 0;
+      for (const P of Ps) { const v = scoreAlt(a.t, P); if (v === 1) exact = true; s = Math.max(s, v); }
+      s *= 0.9 + 0.1 * Math.min(1, Math.max(0, a.c));
       if (s > best) best = s;
       if (s >= 0.75) agree++;
       const n = learned[keys[i]]?.[p.sku]; if (n) learnedHit = Math.max(learnedHit, n);
     });
     let score = Math.min(0.99, best + Math.min(0.06, Math.max(0, agree - 1) * 0.03));
+    if (exact) score = Math.max(score, 0.995);                                                           // the heard words ARE the name or a synonym
     if (learnedHit) score = 1 + Math.min(learnedHit, 20) / 100;                                           // remembered correction: first
-    if (score >= 0.6) out.push({ product: p, score, learned: !!learnedHit });
+    if (score >= 0.6) out.push({ product: p, score, learned: !!learnedHit, exact });
   }
   out.sort((a, b) => b.score - a.score || a.product.name.length - b.product.name.length);
   const items = out.slice(0, limit), [a, b] = items;
-  const confident = !!a && (a.learned ? !b || !b.learned || a.score - b.score >= 0.03 : a.score >= 0.93 && (!b || a.score - b.score >= 0.12));
+  const confident = !!a && (a.learned ? !b || !b.learned || a.score - b.score >= 0.03
+    : a.exact ? !b || !b.exact : a.score >= 0.93 && (!b || a.score - b.score >= 0.12));
   return { items, confident, heard: keys[0] };
+}
+
+// ---- synonyms of a product, typed / dictated / pasted:  "جبص - جبس - كبس"  or  "مسمار 5/6/7/8/9/10"
+// separators: - , ، ; ؛ | and new lines.  "A 5/6/7" becomes A 5, A 6, A 7 (a pair like 1/2 or 3/4 stays a fraction).
+const isFraction = (a, b) => a < b && [2, 4, 8, 16].includes(b);
+function expandNumbers(s) {
+  const m = s.match(/\d+°?(?:\s*\/\s*\d+°?)+/);
+  if (!m) return [s];
+  const nums = m[0].match(/\d+/g);
+  if (nums.length === 2 && isFraction(Number(nums[0]), Number(nums[1]))) return [s];
+  const head = s.slice(0, m.index).trim(), tail = s.slice(m.index + m[0].length).trim();
+  return nums.map((n) => [head, n, tail].filter(Boolean).join(' '));
+}
+export function splitSynonyms(input, { max = 40 } = {}) {
+  const raw = Array.isArray(input) ? input.join('\n') : String(input ?? '');
+  const seen = new Set(), out = [];
+  for (const part of raw.split(/[\n\r;,،؛|]+|\s*-\s*/)) {
+    for (const w of expandNumbers(part.trim().replace(/\s+/g, ' '))) {
+      const k = normText(w);
+      if (k.length < 2 || w.length > 40 || seen.has(k)) continue;
+      seen.add(k); out.push(w);
+    }
+  }
+  return out.slice(0, max);
 }

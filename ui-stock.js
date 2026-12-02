@@ -2,6 +2,7 @@
 // The owner taps a row to edit quantity, prices, number and name. A row with 0 in number / purchase / sale / quantity is RED.
 import { catOf } from './products.js';
 import { openProductForm } from './ui-productform.js';
+import { bindMic, voiceSupported } from './voice-ui.js';
 import { mount, $, esc, header, toast, errText, openModal, confirmBox, price4, qtyStr, priceShort } from './ui-core.js';
 
 export async function renderStock(app) {
@@ -11,7 +12,7 @@ export async function renderStock(app) {
     <input id="q" class="inp" placeholder="🔍 بحث: اسم المنتج أو رقمه" autocomplete="off">
     <div class="row">
       ${can.add_product ? '<button class="btn gold" id="add" style="flex:1">+ إضافة</button>' : ''}
-      ${can.manage_stock ? '<button class="btn" id="paste" style="flex:1">لصق من Excel</button><button class="btn" id="csv" style="flex:1">⬇ تصدير CSV</button>' : ''}
+      ${can.manage_stock ? '<button class="btn" id="paste" style="flex:1">لصق من Excel</button><button class="btn" id="csv" style="flex:1">⬇ تصدير CSV</button><button class="btn" id="pastesyn" style="flex:1">📖 لصق القاموس</button><button class="btn" id="clean" style="flex:1">🧹 غير الموجودة</button>' : ''}
     </div>
     <div class="muted" id="count"></div>
     <div id="list" style="overflow:auto;flex:1;min-height:0"></div>
@@ -22,14 +23,17 @@ export async function renderStock(app) {
   // ---- products grouped by category (first digit of the code); a group can be folded; table is left-to-right
   const catName = (d) => (app.cfg.categories || {})[d] || '';
   const folded = (app.stockFolded ||= new Set());
+  let syn = {};                                                                            // { productId: [synonyms] }
   async function load() {
     const rows = await eng.products.search($('#q').value.trim(), 1500);
+    syn = await eng.products.allSynonyms().catch(() => ({}));
+    const hidden = app.cfg?.hide_empty ? await eng.products.emptyCount().catch(() => 0) : 0;
     const bad = rows.filter(isBad).length;
-    $('#count').innerHTML = `${rows.length} منتج${rows.length === 1500 ? ' (أول 1500)' : ''}${bad ? ` · <span style="color:var(--red)">${bad} سطر بقيمة صفر</span>` : ''}${editable ? ' · المس سطراً لتعديله' : ''}`;
+    $('#count').innerHTML = `${rows.length} منتج${rows.length === 1500 ? ' (أول 1500)' : ''}${bad ? ` · <span style="color:var(--red)">${bad} سطر بقيمة صفر</span>` : ''}${hidden ? ` · <span class="muted">${hidden} مخفي</span>` : ''}${editable ? ' · المس سطراً لتعديله' : ' · المس سطراً لإضافة مرادفات'}`;
     const groups = new Map(); rows.forEach((p) => { const d = catOf(p.sku); if (!groups.has(d)) groups.set(d, []); groups.get(d).push(p); });
     const head = `<div class="trow h" style="direction:ltr"><div>الكود</div><div>المنتج</div><div class="num">شراء</div><div class="num">بيع</div><div class="num">الكمية</div></div>`;
-    const line = (p) => `<div class="trow ${isBad(p) ? 'bad' : ''}" data-id="${p.id}" style="direction:ltr;${editable ? 'cursor:pointer' : ''}">
-        <div class="c0" style="font-weight:800">${p.sku}</div><div class="n" dir="auto">${esc(p.name)}</div>
+    const line = (p) => `<div class="trow ${isBad(p) ? 'bad' : ''}" data-id="${p.id}" style="direction:ltr;cursor:pointer">
+        <div class="c0" style="font-weight:800">${p.sku}</div><div class="n" dir="auto">${esc(p.name)}${syn[p.id]?.length ? ` <span class="muted" style="font-size:.7rem">🎤${syn[p.id].length}</span>` : ''}</div>
         <div class="num ${!p.purchase_price ? 'z' : ''}">${priceShort(p.purchase_price)}</div><div class="num ${!p.sale_price ? 'z' : ''}">${priceShort(p.sale_price)}</div>
         <div class="num ${p.qty <= 0 ? 'z' : ''}">${qtyStr(p.qty) || 0}</div></div>`;
     $('#list').innerHTML = [...groups].map(([d, ps]) => {
@@ -37,7 +41,7 @@ export async function renderStock(app) {
       return `<div class="cat-h" data-d="${d}" style="direction:ltr"><span>${open ? '▾' : '▸'}</span><b>${d}</b><span class="cn">${esc(catName(d) || 'بدون اسم')}</span><span class="cc">${ps.length}${nb ? ` · <i style="color:var(--red)">${nb}</i>` : ''}</span></div>${open ? head + ps.map(line).join('') : ''}`;
     }).join('') || '<div class="muted">لا منتجات بعد</div>';
     document.querySelectorAll('#list .cat-h').forEach((h) => h.addEventListener('click', () => { const d = h.dataset.d; folded.has(d) ? folded.delete(d) : folded.add(d); load(); }));
-    if (editable) document.querySelectorAll('#list .trow:not(.h)').forEach((r) => r.addEventListener('click', () => edit(rows.find((p) => p.id === r.dataset.id))));
+    document.querySelectorAll('#list .trow:not(.h)').forEach((r) => r.addEventListener('click', () => { const p = rows.find((x) => x.id === r.dataset.id); return editable ? edit(p) : synOnly(p); }));
     nextStep(rows, bad);
   }
   // ---- the program points to the next step (notice in the top bar + pulsing target)
@@ -47,7 +51,7 @@ export async function renderStock(app) {
     let text = 'المس سطراً لتعديله', target = null;
     if (!rows.length && !searching) { text = 'ابدأ بإضافة أول منتج'; target = '#add'; }
     else if (!rows.length) text = 'لا نتيجة لهذا البحث';
-    else if (bad) { text = `${bad} أسطر بقيمة صفر — أكمل الأسعار والكمية`; target = '#list .trow.bad'; }
+    else if (bad && editable) { text = `${bad} أسطر بقيمة صفر — أكمل الأسعار والكمية`; target = '#list .trow.bad'; }
     const note = $('#note'); if (note) note.textContent = text;
     const el = target && document.querySelector(target); if (el) el.classList.add('next');
   }
@@ -62,6 +66,7 @@ export async function renderStock(app) {
           <div style="flex:1"><div class="lbl">الكمية</div><input id="q" class="inp" inputmode="decimal" value="${qtyStr(p.qty) || 0}" ${can.manage_stock ? '' : 'disabled'}></div></div>
         <div class="row"><div style="flex:1"><div class="lbl">سعر الشراء</div><input id="pa" class="inp" inputmode="decimal" value="${price4(p.purchase_price) || 0}" ${can.edit_purchase_price ? '' : 'disabled'}></div>
           <div style="flex:1"><div class="lbl">سعر البيع</div><input id="pv" class="inp" inputmode="decimal" value="${price4(p.sale_price) || 0}" ${can.edit_sale_price ? '' : 'disabled'}></div></div>
+        ${synBlock(syn[p.id])}
         <div class="err" id="err"></div>`,
       buttons: [{ label: 'إلغاء' },
         ...(can.manage_stock ? [{ label: 'حذف', cls: 'red', onClick: async (close, m) => {
@@ -78,12 +83,74 @@ export async function renderStock(app) {
             if (can.edit_sale_price && v('#pv') !== (price4(p.sale_price) || '0')) patch.salePrice = v('#pv');
             if (Object.keys(patch).length) await eng.products.update(p.id, patch);
             if (can.manage_stock && v('#q') !== (qtyStr(p.qty) || '0')) await eng.products.setQty(p.id, v('#q'));
+            if (v('#syn') !== (syn[p.id] || []).join(' - ')) await eng.products.setSynonyms(p.id, v('#syn'));
             toast('تم الحفظ'); load();
           } catch (e) { m.querySelector('#err').textContent = errText(e) + (e.details?.sku ? ` (رقم ${e.details.sku})` : ''); return false; }
         } }],
-      onOpen: (m) => m.querySelectorAll('input').forEach((i) => i.addEventListener('focus', () => i.select())),
+      onOpen: (m) => { m.querySelectorAll('input').forEach((i) => i.addEventListener('focus', () => i.select())); bindSynMic(m); },
     });
   }
+
+  // ---- synonyms: what the sellers really say (جبص = جبس = كبس). Typed or dictated; separated by - or a new line; "مسمار 5/6/7" = three words.
+  const synBlock = (list = []) => `<div class="lbl">المرادفات (ما ينطقه البائع)</div>
+    <textarea id="syn" class="inp" rows="3" dir="auto" placeholder="جبص - جبس - كبس">${esc(list.join(' - '))}</textarea>
+    ${app.cfg?.voice_search !== false && voiceSupported() ? '<div class="row" style="align-items:center;gap:8px"><button type="button" class="s-mic" id="synmic">🎤</button><span class="muted" style="font-size:.8rem">اضغط وانطق كلمة، فتُضاف إلى القائمة</span></div>' : ''}`;
+  function bindSynMic(m) {
+    const ta = m.querySelector('#syn');
+    bindMic(m.querySelector('#synmic'), (alts) => { const w = (alts[0]?.t || '').trim(); if (w) { ta.value = ta.value.trim() ? `${ta.value.trim()} - ${w}` : w; } }, () => app.cfg?.voice_lang, () => false);
+  }
+  // an employee (no right to edit the product) can still teach the program new words
+  function synOnly(p) {
+    openModal({ title: `مرادفات · ${p.name}`, tall: true, html: `${synBlock(syn[p.id])}<div class="err" id="err"></div>`,
+      buttons: [{ label: 'إلغاء' }, { label: 'حفظ', cls: 'gold', onClick: async (close, m) => {
+        try { await eng.products.setSynonyms(p.id, m.querySelector('#syn').value); toast('تم الحفظ'); load(); }
+        catch (e) { m.querySelector('#err').textContent = errText(e); return false; }
+      } }],
+      onOpen: (m) => bindSynMic(m) });
+  }
+
+  // ---- products that do not exist in this shop (quantity 0 and both prices 0): hide them, or delete them (the codes stay reserved)
+  $('#clean')?.addEventListener('click', async () => {
+    const n = await eng.products.emptyCount();
+    openModal({
+      title: 'المنتجات غير الموجودة في محلك', tall: true,
+      html: `<div class="muted" style="font-size:.9rem">هي المنتجات التي كميتها وسعراها صفر (مثل منتجات القاموس التي لا تبيعها).<br>عددها الآن: <b>${n}</b></div>
+        <label class="sw"><span>إخفاؤها (من المخزون والبيع والبحث الصوتي)</span><input type="checkbox" id="hideE" ${app.cfg?.hide_empty ? 'checked' : ''}></label>
+        <div class="muted" style="font-size:.8rem">الإخفاء لا يحذف شيئاً، وأي منتج تضع له سعراً أو كمية يظهر من جديد. أطفئه عندما تريد إكمال الجرد.</div>
+        <div class="err" id="err"></div>`,
+      buttons: [{ label: 'إغلاق' }, ...(n ? [{ label: `حذف ${n} منتج`, cls: 'red', onClick: async (close, m) => {
+        if (!(await confirmBox('حذف المنتجات غير الموجودة', `حذف ${n} منتج كميتها وسعراها صفر؟ تبقى أرقامها محجوزة، ويمكن استرجاعها من «المنتجات المحذوفة».`, 'حذف', 'إلغاء'))) return false;
+        try { const r = await eng.products.removeEmpty(); toast(`حُذف ${r.removed} منتج`); load(); }
+        catch (e) { m.querySelector('#err').textContent = errText(e); return false; }
+      } }] : [])],
+      onOpen: (m) => m.querySelector('#hideE').addEventListener('change', async (e) => {
+        try { await eng.settings.set('hide_empty', e.target.checked); app.cfg.hide_empty = e.target.checked; load(); }
+        catch (er) { e.target.checked = !e.target.checked; m.querySelector('#err').textContent = errText(er); }
+      }),
+    });
+  });
+
+  // paste the dictionary table (2 columns from Excel: product name <- synonyms). Words are added, nothing is erased.
+  $('#pastesyn')?.addEventListener('click', () => openModal({
+    title: 'لصق القاموس', tall: true,
+    html: `<div class="muted" style="font-size:.85rem">الصق عمودين من Excel: الاسم (كما في المخزون) ← المرادفات.<br>الفاصل بين المرادفات: - أو فاصلة. و«مسمار 5/6/7» تصبح ثلاث كلمات.</div>
+      <textarea id="ta" class="inp" rows="9" dir="auto" placeholder="الصق هنا…"></textarea><div class="muted" id="cnt" style="font-size:.8rem"></div><div class="err" id="err"></div>`,
+    buttons: [{ label: 'إلغاء' }, { label: 'استيراد', cls: 'gold', onClick: async (close, m) => {
+      const rows = [];
+      for (const line of m.querySelector('#ta').value.split('\n')) {
+        const c = line.replace(/\r/g, '').split(/\t|;/).map((x) => x.trim());
+        if (!c[0] || !c[1] || c[1] === 'المرادفات') continue;                                  // empty synonyms / header line
+        rows.push({ name: c[0], synonyms: c.slice(1).join(' - ') });
+      }
+      if (!rows.length) { m.querySelector('#err').textContent = 'الصق جدول الاسم والمرادفات أولاً'; return false; }
+      try {
+        const r = await eng.products.importSynonyms(rows);
+        toast(`حُدّث ${r.products} منتج · أُضيفت ${r.words} كلمة`, false, 3500); load();
+        if (r.missing.length) { m.querySelector('#err').textContent = `غير موجودة في المخزون (${r.missing.length}): ${r.missing.slice(0, 6).join('، ')}${r.missing.length > 6 ? '…' : ''}`; return false; }
+      } catch (e) { m.querySelector('#err').textContent = errText(e); return false; }
+    } }],
+    onOpen: (m) => { const ta = m.querySelector('#ta'), cnt = m.querySelector('#cnt'); ta.addEventListener('input', () => { const n = ta.value.split('\n').filter((l) => l.trim()).length; cnt.textContent = n ? `${n} سطر` : ''; }); ta.focus(); },
+  }));
 
   // deleted products are never lost: their number stays reserved and they can be brought back
   $('#trash')?.addEventListener('click', async () => {

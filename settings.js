@@ -12,6 +12,9 @@ export const DEFAULT_SETTINGS = {
   letters_layout: 'latin',                                    // PC on-screen letters: 'latin' | 'ar'
   categories: { 0: 'عام', 1: '', 2: '', 3: '', 4: '', 5: '', 6: '', 7: '', 8: '', 9: '' },   // digit -> name (stats / stocktaking only)
   voice_lang: 'ar-MA',                                        // language of the microphone: 'ar-MA' (Darija) | 'fr-FR' (French names)
+  name_lang: 'fr',                                            // language of the product names that come from the dictionary: 'fr' | 'ar'
+  hide_empty: false,                                          // hide products that do not exist in the shop (quantity 0 and both prices 0)
+  voice_open: true,                                           // 🎤 open microphone: keeps listening, every phrase = one product (the seller speaks the whole order)
   voice_search: true,                                         // 🎤 voice search button on the sale screen (owner can switch it off)
   sale_beep: true,                                            // sale screen: bip on every button, double bip on pay
   invoice_template: {
