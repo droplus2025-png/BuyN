@@ -49,8 +49,8 @@ export async function renderPc(app) {
   let { mode, expr, lines, cart, query, kb } = S, rows = [], typing = false, busy = false, pending = 0, voiceHeard = [], voiceQty = 1, voiceT0 = 0, voiceFromUndo = false;
   const vq = [];   // open microphone: phrases the program was NOT sure about, waiting for the seller
   const stat = (kind, extra = {}) => eng.products.voiceStat({ lang: app.cfg?.voice_lang || 'ar-MA', kind, ...extra }).catch(() => {});   // counters never slow or break a sale
-  work.innerHTML = `<div class="pc-sale"><main class="pc-center"><input id="disp" class="disp" dir="ltr" readonly inputmode="none" autocomplete="off">
-        <div class="modes"><button data-m="inv">بيع بالفاتورة</button><button data-m="quick">بيع سريع</button><button data-m="calc">آلة حاسبة</button>${app.cfg?.voice_search !== false && voiceSupported() ? '<button id="micpc" class="micpc" title="بحث صوتي">🎤</button>' : ''}</div>
+  work.innerHTML = `<div class="pc-sale"><main class="pc-center"><div class="sbox"><input id="disp" class="disp" dir="ltr" readonly inputmode="none" autocomplete="off">${app.cfg?.voice_search !== false && voiceSupported() ? '<button id="micpc" class="micpc mic-in" title="بحث صوتي">🎤</button>' : ''}</div>
+        <div class="modes"><button data-m="inv">بيع بالفاتورة</button><button data-m="quick">بيع سريع</button><button data-m="calc">آلة حاسبة</button></div>
         <div class="keys" id="keys" dir="ltr"></div></main><aside class="pc-left" id="left"></aside></div>`;
   const disp = $('#disp'), keys = $('#keys'), left = $('#left');
   const safe = (fn, dflt = 0) => { try { return fn(); } catch { return dflt; } };

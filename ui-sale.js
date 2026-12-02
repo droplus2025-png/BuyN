@@ -38,9 +38,8 @@ export async function renderSale(app) {   // "بيع بالفاتورة": the no
       <div class="colA">
         <div class="s-srow" id="srow">
           <button class="s-ext" id="ext">🔦 منتج خارجي</button>
-          <input id="q" class="s-srch" placeholder="🔍 بحث" autocomplete="off">
+          <div class="sbox"><input id="q" class="s-srch" placeholder="🔍 بحث" autocomplete="off">${app.cfg?.voice_search !== false && voiceSupported() ? '<button class="s-mic mic-in" id="mic" title="بحث صوتي">🎤</button>' : ''}</div>
           <button class="s-toq" id="toQuick" title="بيع سريع">⌨</button>
-          ${app.cfg?.voice_search !== false && voiceSupported() ? '<button class="s-mic" id="mic" title="بحث صوتي">🎤</button>' : ''}
         </div>
         <div class="s-list" id="list"></div>
       </div>

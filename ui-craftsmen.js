@@ -6,11 +6,13 @@ export async function renderCraftsmen(app) {
   let showDeleted = false;
   // first row: search + add. One line per craftsman (name · trade · district · WhatsApp); a tap opens the details.
   // The list of deleted craftsmen is reached from the button at the bottom.
-  mount(`<div class="screen">${header('قائمة الحرفيين')}<div class="body col">
-    <div class="cr-top"><input id="q" class="inp" placeholder="🔍 بحث" autocomplete="off" aria-label="بحث بالاسم أو الحرفة أو الحي أو الهاتف"><button class="btn gold" id="add">+ إضافة</button></div>
-    <div id="list" class="cr-list"></div>
-    <button class="btn" id="toggleDel">🗑 الحرفيون المحذوفون</button></div></div>`);
-  $('#hdrBack').onclick = () => app.go('home');
+  const pc = document.body.classList.contains('pcmode');                                   // computer: right = title, search, buttons / left = the list
+  const top = '<div class="cr-top"><input id="q" class="inp" placeholder="🔍 بحث" autocomplete="off" aria-label="بحث بالاسم أو الحرفة أو الحي أو الهاتف"><button class="btn gold" id="add">+ إضافة</button></div>';
+  const del = '<button class="btn" id="toggleDel">🗑 الحرفيون المحذوفون</button>';
+  mount(pc ? `<div class="screen"><div class="body pcs"><div class="pcs-side"><div class="pcs-title">قائمة الحرفيين</div>${top}${del}</div>
+      <div class="pcs-main"><div id="list" class="cr-list"></div></div></div></div>`
+    : `<div class="screen">${header('قائمة الحرفيين')}<div class="body col">${top}<div id="list" class="cr-list"></div>${del}</div></div>`);
+  const back = $('#hdrBack'); if (back) back.onclick = () => app.go('home');
 
   async function load() {
     const q = $('#q').value.trim().toLowerCase(), digits = q.replace(/\D/g, '').replace(/^0+/, '');

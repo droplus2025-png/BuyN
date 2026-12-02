@@ -8,24 +8,30 @@ import { mount, $, esc, header, toast, errText, openModal, confirmBox, price4, q
 export async function renderStock(app) {
   const eng = app.engine, can = app.session.permissions;
   const editable = can.manage_stock || can.edit_purchase_price || can.edit_sale_price;
-  mount(`<div class="screen">${header('المنتجات')}<div class="body">
-    <input id="q" class="inp" placeholder="🔍 بحث: اسم المنتج أو رقمه" autocomplete="off">
+  const pc = document.body.classList.contains('pcmode');                                   // computer: right = title, search, buttons / left = the table
+  const micBtn = app.cfg?.voice_search !== false && voiceSupported() ? '<button type="button" class="s-mic mic-in" id="qmic" title="بحث صوتي">🎤</button>' : '';
+  const searchBox = `<div class="sbox"><input id="q" class="inp" placeholder="🔍 بحث: اسم المنتج أو رقمه" autocomplete="off">${micBtn}</div>`;
+  const top = `${searchBox}
     <div class="row">
       ${can.add_product ? '<button class="btn gold" id="add" style="flex:1">+ إضافة</button>' : ''}
       ${can.manage_stock ? '<button class="btn" id="paste" style="flex:1">لصق من Excel</button><button class="btn" id="csv" style="flex:1">⬇ تصدير CSV</button><button class="btn" id="pastesyn" style="flex:1">📖 لصق القاموس</button><button class="btn" id="clean" style="flex:1">🧹 غير الموجودة</button>' : ''}
     </div>
-    <div class="muted" id="count"></div>
-    <div id="list" style="overflow:auto;flex:1;min-height:0"></div>
-    ${can.manage_stock ? '<button class="btn" id="trash">المنتجات المحذوفة</button>' : ''}</div></div>`);
-  $('#hdrBack').onclick = () => app.go('home');
+    <div class="muted" id="count"></div>`;
+  const trashBtn = can.manage_stock ? '<button class="btn" id="trash">المنتجات المحذوفة</button>' : '';
+  mount(pc ? `<div class="screen"><div class="body pcs"><div class="pcs-side"><div class="pcs-title">المنتجات</div>${top}${trashBtn}</div>
+      <div class="pcs-main"><div id="list"></div></div></div></div>`
+    : `<div class="screen">${header('المنتجات')}<div class="body">${top}<div id="list" style="overflow:auto;flex:1;min-height:0"></div>${trashBtn}</div></div>`);
+  const back = $('#hdrBack'); if (back) back.onclick = () => app.go('home');
 
   const isBad = (p) => !p.sku || !p.purchase_price || !p.sale_price || !p.qty || p.qty < 0;      // 0 in any of the four cells (or negative stock)
   // ---- products grouped by category (first digit of the code); a group can be folded; table is left-to-right
   const catName = (d) => (app.cfg.categories || {})[d] || '';
   const folded = (app.stockFolded ||= new Set());
   let syn = {};                                                                            // { productId: [synonyms] }
+  let voiceIds = null;                                                                     // after a voice search: only these products are shown
   async function load() {
-    const rows = await eng.products.search($('#q').value.trim(), 1500);
+    const all = await eng.products.search(voiceIds ? '' : $('#q').value.trim(), 1500);
+    const rows = voiceIds ? all.filter((p) => voiceIds.has(p.id)) : all;
     syn = await eng.products.allSynonyms().catch(() => ({}));
     const hidden = app.cfg?.hide_empty ? await eng.products.emptyCount().catch(() => 0) : 0;
     const bad = rows.filter(isBad).length;
@@ -55,7 +61,14 @@ export async function renderStock(app) {
     const note = $('#note'); if (note) note.textContent = text;
     const el = target && document.querySelector(target); if (el) el.classList.add('next');
   }
-  let t; $('#q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 120); });
+  let t; $('#q').addEventListener('input', () => { voiceIds = null; clearTimeout(t); t = setTimeout(load, 120); });
+  // microphone inside the search box: the products that sound like what was said
+  bindMic($('#qmic'), async (alts) => {
+    let r; try { r = await eng.products.voice(alts, 8); } catch { r = { items: [] }; }
+    const heard = (alts[0]?.t || '').trim();
+    if (!r.items.length) return toast(`لا نتيجة لـ «${heard}»`, true, 2200);
+    voiceIds = new Set(r.items.map((x) => x.product.id)); $('#q').value = `🎤 ${r.alts?.[0]?.t || heard}`; load();
+  }, () => app.cfg?.voice_lang, () => false);
 
   // ---- edit one product (owner): name, number, prices, quantity. Every change is journaled.
   function edit(p) {

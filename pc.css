@@ -106,3 +106,13 @@ button.pressed{background:#22d3ee!important;color:#00175f!important;border-color
 @font-face{font-family:'buyN';font-weight:800;src:local('Tajawal ExtraBold'),local('Tajawal Bold'),local('Dubai Bold'),local('Segoe UI Bold');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC}
 body.pcmode{font-family:'buyN',"Tajawal","Dubai","Segoe UI",system-ui,-apple-system,Roboto,Tahoma,sans-serif}
 html:has(body.pcmode){font-size:17px}   /* Naskh letters have a small x-height: a little more size keeps them as readable as a sans font */
+
+/* two panes on the computer (stock, craftsmen ...): RIGHT = title + search + buttons, LEFT = the table, which starts right under the gold line */
+.pc-body:has(.pcs){padding-top:0}
+#work>.screen:has(.pcs){max-width:none}
+.pcs{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:14px;flex:1;min-height:0;padding:0;overflow:visible}
+.pcs-side{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;padding-top:12px}
+.pcs-title{font-size:1.7rem;font-weight:800;color:var(--gold);text-align:right}
+.pcs-side .row{flex-wrap:wrap}.pcs-side .row .btn{flex:1 1 45%}
+.pcs-main{min-height:0;display:flex;flex-direction:column;padding-top:4px}
+.pcs-main>.cr-list,.pcs-main>#list{flex:1;min-height:0;overflow:auto}
