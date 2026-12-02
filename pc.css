@@ -116,3 +116,6 @@ html:has(body.pcmode){font-size:17px}   /* Naskh letters have a small x-height: 
 .pcs-side .row{flex-wrap:wrap}.pcs-side .row .btn{flex:1 1 45%}
 .pcs-main{min-height:0;display:flex;flex-direction:column;padding-top:4px}
 .pcs-main>.cr-list,.pcs-main>#list{flex:1;min-height:0;overflow:auto}
+/* sale display on the computer: the microphone is a separate button next to it */
+.pc-center .sbox>.disp{flex:1;min-width:0}
+.pc-center .sbox .mic-in{min-height:0}

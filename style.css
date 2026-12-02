@@ -470,10 +470,10 @@ body.kb .c-lines{min-height:60px}body.kb .c-kpad{grid-auto-rows:44px}
 .s-mic.on,.micpc.on{background:#c1121f;border-color:#ff6b75;animation:sp 0.9s infinite}
 .s-heard{padding:4px 8px;font-size:.85rem}
 .modes .micpc{min-height:0;min-width:46px;margin-inline-start:6px}
-/* the microphone sits INSIDE the search box, at its end (the left side in Arabic) */
-.sbox{position:relative;min-width:0;display:block}
-.sbox>input{padding-inline-end:58px}
-.sbox .mic-in{position:absolute;inset-block:5px;inset-inline-end:5px;min-width:44px;min-height:0;border-radius:10px;font-size:1.15rem;padding:0}
+/* search box + microphone: two separate elements side by side (the microphone never covers the text) */
+.sbox{display:flex;gap:6px;align-items:stretch;min-width:0}
+.sbox>input{flex:1;min-width:0;width:auto}
+.sbox .mic-in{flex:none;position:static;min-width:56px;min-height:48px;border-radius:12px;font-size:1.3rem;padding:0}
 
 /* store chart (v0.25) */
 .thead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
