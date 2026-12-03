@@ -499,8 +499,8 @@ svg.trend{display:block;touch-action:manipulation;cursor:pointer}
 .ttile small{font-size:.7rem;color:var(--muted)}
 .trow{width:100%;background:none;border:0;border-bottom:1px solid #1f3a80;color:inherit;font:inherit;text-align:inherit;cursor:pointer}
 #trend{grid-column:1/-1}
-.acc{align-self:start}
-.accb{width:100%;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 14px;font-weight:800;font-size:1.05rem;color:var(--text);text-align:start}
+.acc{align-self:start;width:100%;min-width:0}                /* full width: without it each block shrank to its text and sat on one side */
+.accb{width:100%;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 16px;min-height:56px;font-weight:800;font-size:1.05rem;color:var(--text);text-align:start;box-sizing:border-box}
 .accb span{flex:1}
 .accb .accv{color:var(--gold);font-size:1.25rem;letter-spacing:.02em}
 .accb i{font-style:normal;color:var(--muted);transition:transform .15s}

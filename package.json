@@ -1,6 +1,6 @@
 {
   "name": "buyn",
-  "version": "0.27.3",
+  "version": "0.27.6",
   "type": "module",
   "description": "buyN - offline-first sales and stock PWA (engine / ui / css / assets / tests)",
   "main": "index.js",

@@ -119,13 +119,30 @@ function scoreAlt(heard, P) {
 }
 
 // alts: [{ t: 'فيس', c: 0.8 }, ...]  products: stock rows  learned: { heardText: { sku: count } }
+// A remembered correction is also a synonym: what was heard BEFORE and is only *spelled* differently now (هيس / هيص / هِيس)
+// still leads to the same product. Prepared once per learned dictionary (sku -> [{ n, P }]).
+const LEARN_CACHE = new WeakMap();
+function learnedBySku(learned) {
+  let m = LEARN_CACHE.get(learned); if (m) return m;
+  m = new Map();
+  for (const [key, bySku] of Object.entries(learned)) {
+    const P = prepareName(key);
+    for (const [sku, n] of Object.entries(bySku || {})) { if (!m.has(sku)) m.set(sku, []); m.get(sku).push({ n, P }); }
+  }
+  LEARN_CACHE.set(learned, m); return m;
+}
+// auto-add thresholds, calibrated on a simulation of mis-heard names (30 products): 0.93/0.12 added 40% by itself, 0.85/0.07 adds ~64% with <1% wrong (and ↩ undo covers those).
+// Field check: the owner's voice statistics (undo rate) say if it must be tightened.
+const AUTO_SCORE = 0.85, AUTO_GAP = 0.07;
+const NEAR_LEARNED = 0.85;                                                                              // how close a new hearing must be to a remembered one
+
 export function matchVoice(alts, products, learned = {}, limit = 5) {
   const list = (alts || []).map((a) => (typeof a === 'string' ? { t: a, c: 0.8 } : { t: a.t, c: a.c ?? 0.8 })).filter((a) => normText(a.t));
   if (!list.length) return { items: [], confident: false, heard: '' };
   const keys = list.map((a) => normText(a.t));
   const out = [];
   for (const p of products) {
-    const Ps = prepare(p); let best = 0, agree = 0, learnedHit = 0, exact = false;
+    const Ps = prepare(p), Ls = learnedBySku(learned).get(p.sku) || []; let best = 0, agree = 0, learnedHit = 0, nearHit = 0, exact = false;
     list.forEach((a, i) => {
       let s = 0;
       for (const P of Ps) { const v = scoreAlt(a.t, P); if (v === 1) exact = true; s = Math.max(s, v); }
@@ -133,16 +150,18 @@ export function matchVoice(alts, products, learned = {}, limit = 5) {
       if (s > best) best = s;
       if (s >= 0.75) agree++;
       const n = learned[keys[i]]?.[p.sku]; if (n) learnedHit = Math.max(learnedHit, n);
+      else for (const L of Ls) if (scoreAlt(a.t, L.P) >= NEAR_LEARNED) nearHit = Math.max(nearHit, L.n);   // a close spelling of a remembered one
     });
     let score = Math.min(0.99, best + Math.min(0.06, Math.max(0, agree - 1) * 0.03));
     if (exact) score = Math.max(score, 0.995);                                                           // the heard words ARE the name or a synonym
     if (learnedHit) score = 1 + Math.min(learnedHit, 20) / 100;                                           // remembered correction: first
-    if (score >= 0.6) out.push({ product: p, score, learned: !!learnedHit, exact });
+    else if (nearHit) score = Math.max(score, 0.985 + Math.min(nearHit, 10) / 1000);                      // close to a remembered one: right after
+    if (score >= 0.6) out.push({ product: p, score, learned: !!(learnedHit || nearHit), exact });
   }
   out.sort((a, b) => b.score - a.score || a.product.name.length - b.product.name.length);
   const items = out.slice(0, limit), [a, b] = items;
   const confident = !!a && (a.learned ? !b || !b.learned || a.score - b.score >= 0.03
-    : a.exact ? !b || !b.exact : a.score >= 0.93 && (!b || a.score - b.score >= 0.12));
+    : a.exact ? !b || !b.exact : a.score >= AUTO_SCORE && (!b || a.score - b.score >= AUTO_GAP));
   return { items, confident, heard: keys[0] };
 }
 

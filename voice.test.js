@@ -179,3 +179,11 @@ test('voice counters: per language, owner-only reading, reset, never synchronise
   assert.equal(isLocalOnly('settings', 'store_name'), false);
   assert.equal(isLocalOnly('products', 'voice_stats'), false);
 });
+
+test('voice: a new spelling close to a remembered correction still leads to the same product', () => {
+  const learned = { هيس: { 11: 3 } };
+  const r = top('هيص', learned);                                   // never heard before, but a near twin of a remembered one
+  assert.equal(r.items[0].product.name, 'Vis');
+  assert.equal(r.confident, true);
+  assert.notEqual(top('بيس', learned).items[0].product.name, 'Vis');  // a different sound is NOT captured by the memory
+});

@@ -1,5 +1,6 @@
 // Invoices archive: search, filters, detail, WhatsApp, and product details for quick sales.
-import { mount, $, esc, header, toast, errText, openModal, confirmBox, money, price4, qtyStr, TYPE_AR, fmtWhen, fmtTime, priceShort, partySuggest } from './ui-core.js';
+import { mount, $, esc, header, toast, errText, openModal, confirmBox, money, price4, qtyStr, TYPE_AR, fmtWhen, fmtTime, priceShort, partySuggest, showStrip } from './ui-core.js';
+import { bindMic, voiceSupported } from './voice-ui.js';
 import { money as M } from './index.js';
 import { openExternal } from './ui-external.js';
 
@@ -102,6 +103,7 @@ export async function renderInvoices(app, params = {}) {
     // 'ph' = a line typed on the calculator (produit n): choose its product from the stock list (quantity and INVOICE price are kept) or make it an external item
     let lines = (d.lines || []).filter((l) => l.kind === 'quick' && l.name !== 'بيع سريع').map((l) => ({ kind: 'ph', name: l.name, qty: qtyStr(l.qty), price: price4(l.unit_price) }));
     let timer, last = null, query = '', rows = [];
+    let vq = [], voiceHeard = [], voiceQty = 1;               // voice: waiting phrases (guesses to pick from), what was heard, its quantity
     let sel = lines.findIndex((l) => l.kind === 'ph');                // the placeholder the next product replaces
     const nextPh = (from = 0) => { const k = lines.findIndex((l, i) => i >= from && l.kind === 'ph'); return k >= 0 ? k : lines.findIndex((l) => l.kind === 'ph'); };
     out().innerHTML = `
@@ -113,7 +115,7 @@ export async function renderInvoices(app, params = {}) {
           <div><span class="l">الإجمالي</span><b dir="ltr" style="color:var(--gold)">${money(total)}</b></div>
           <div id="dsg" class="s-sg"></div>
         </div>
-        <div class="s-srow"><button class="s-ext" id="ext">🔦 منتج خارجي</button><input id="ps" class="s-srch" placeholder="🔍 بحث" autocomplete="off"></div>
+        <div class="s-srow"><button class="s-ext" id="ext">🔦 منتج خارجي</button><div class="sbox"><input id="ps" class="s-srch" placeholder="🔍 بحث" autocomplete="off">${app.cfg?.voice_search !== false && voiceSupported() ? '<button class="s-mic mic-in" id="pmic" title="إدخال صوتي">🎤</button>' : ''}</div></div>
         <div class="s-cart" id="dl"></div>
         <div class="err" id="derr"></div><div id="sum" class="s-note"></div>
         <div class="s-pay"><button class="s-paybtn" id="save" disabled>حفظ</button><button class="s-paybtn s-send" id="saveSend" disabled>حفظ وإرسال</button></div>
@@ -129,15 +131,16 @@ export async function renderInvoices(app, params = {}) {
 
     function renderStock() {
       const q = query.toLowerCase();
+      const bar = voiceHeard.length ? `<div class="muted s-heard">🎤 ${voiceQty > 1 ? esc(voiceQty) + ' × ' : ''}«${esc(voiceHeard[0].t)}» — المس المنتج الصحيح${vq.length > 1 ? ` · (+${vq.length - 1} بالانتظار)` : ''} <button class="btn" id="vskip" style="padding:2px 10px">تخطّي</button></div>` : '';
       const exact = (p) => !!q && (/^\d+$/.test(q) ? p.sku === q : p.name.toLowerCase() === q);
-      dsl.innerHTML = rows.length ? rows.map((p) => `
+      dsl.innerHTML = bar + (rows.length ? rows.map((p) => `
         <button class="res rs ${exact(p) ? 'exact' : ''}" data-id="${p.id}"><span class="rn"><b class="sku">${p.sku}</b>- ${esc(p.name)}</span>
           <span class="rv">${priceShort(p.sale_price)}${esc(cur)}</span>
           <span class="rc"><span class="ra">A${priceShort(p.purchase_price)}</span><span class="rq ${p.qty <= 0 ? 'neg' : ''}">Q${qtyStr(p.qty) || 0}</span></span></button>`).join('')
-        : '<div class="muted s-none">لا نتائج</div>';
+        : '<div class="muted s-none">لا نتائج</div>');
     }
-    async function loadStock() { try { rows = await eng.products.search(query, 60); } catch { rows = []; } renderStock(); }
-    function addProduct(p) {
+    async function loadStock() { voiceHeard = []; try { rows = await eng.products.search(query, 60); } catch { rows = []; } renderStock(); }
+    function addProduct(p, q = 1) {
       if (!p) return;
       if (sel >= 0 && lines[sel]?.kind === 'ph') {                    // replaces the selected calculator line, keeps its quantity and its invoice price
         const ph = lines[sel];
@@ -147,12 +150,44 @@ export async function renderInvoices(app, params = {}) {
         return;
       }
       const ex = lines.find((l) => l.kind === 'product' && l.id === p.id);
-      if (ex) ex.qty = String((Number(ex.qty) || 0) + 1); else lines.push({ kind: 'product', id: p.id, name: p.name, sku: p.sku, qty: '1', price: price4(p.sale_price) });
+      if (ex) ex.qty = String(Math.round(((Number(ex.qty) || 0) + Number(q)) * 1000) / 1000); else lines.push({ kind: 'product', id: p.id, name: p.name, sku: p.sku, qty: String(q), price: price4(p.sale_price) });
       draw(); dl.scrollTop = dl.scrollHeight;
       if (document.activeElement === ps) ps.select(); else if (query) { query = ''; ps.value = ''; loadStock(); }
     }
     dsl.addEventListener('pointerdown', (e) => { if (e.target.closest('.res') && document.activeElement === ps) e.preventDefault(); });
-    dsl.addEventListener('click', (e) => { const b = e.target.closest('.res'); if (b) addProduct(rows.find((r) => r.id === b.dataset.id)); });
+    dsl.addEventListener('click', (e) => {
+      if (e.target.closest('#vskip')) { vq.shift(); return vq.length ? showPending() : loadStock(); }
+      const b = e.target.closest('.res'); if (!b) return;
+      const p = rows.find((r) => r.id === b.dataset.id);
+      if (voiceHeard.length && p) {                                // a correction is remembered; then the next waiting phrase
+        eng.products.voiceLearn(voiceHeard, p.id).catch(() => {});
+        addProduct(p, voiceQty); vq.shift(); return vq.length ? showPending() : loadStock();
+      }
+      addProduct(p);
+    });
+    // ---- voice: "2 فيس 6" -> quantity 2 + product. Confident -> added at once (with undo); otherwise the guesses wait, one tap picks.
+    function showPending() {
+      const it = vq[0]; if (!it) return loadStock();
+      rows = it.rows; voiceHeard = it.alts; voiceQty = it.qty; query = ''; ps.value = ''; renderStock();
+    }
+    async function onVoice(alts) {
+      const heard = (alts[0]?.t || '').trim(), digits = heard.replace(/\s/g, '').replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+      if (/^\d+$/.test(digits)) { ps.value = digits; query = digits; return loadStock(); }          // a spoken code
+      let r; try { r = await eng.products.voice(alts, pc ? 8 : 6); } catch { r = { items: [] }; }
+      if (!r.items.length) return toast(`لا نتيجة لـ «${heard}»`, true, 2200);
+      const item = { rows: r.items.map((x) => x.product), alts: r.alts, qty: Number(r.qty) || 1 };
+      if (r.confident) {
+        const p = item.rows[0], had = lines.find((l) => l.kind === 'product' && l.id === p.id), prevQty = had?.qty, nPrev = lines.length;
+        addProduct(p, item.qty);
+        showStrip({ ms: 4500, html: `🎤 أُضيف: ${item.qty > 1 ? `${esc(item.qty)} × ` : ''}<b>${esc(p.name)}</b>`, actions: [{ label: '↩ تراجع', cls: 'gold', onClick: () => {
+          if (had) had.qty = prevQty; else if (lines.length > nPrev) lines.splice(lines.findIndex((l) => l.kind === 'product' && l.id === p.id), 1);
+          draw(); vq.unshift(item); showPending();                 // wrong one: pick the right one from the guesses
+        } }] });
+        return;
+      }
+      vq.push(item); if (voiceHeard.length) renderStock(); else showPending();
+    }
+    bindMic($('#pmic'), onVoice, () => app.cfg?.voice_lang, () => app.cfg?.voice_open !== false);
     let ts; ps.addEventListener('input', () => { clearTimeout(ts); ts = setTimeout(() => { query = ps.value.trim(); loadStock(); }, 120); });
     ps.addEventListener('focus', () => setTimeout(() => ps.select(), 0));
     ps.addEventListener('keydown', async (e) => {
