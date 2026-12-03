@@ -39,7 +39,7 @@ export async function renderStock(app) {
     const groups = new Map(); rows.forEach((p) => { const d = catOf(p.sku); if (!groups.has(d)) groups.set(d, []); groups.get(d).push(p); });
     const head = `<div class="trow h" style="direction:ltr"><div>الكود</div><div>المنتج</div><div class="num">شراء</div><div class="num">بيع</div><div class="num">الكمية</div></div>`;
     const line = (p) => `<div class="trow ${isBad(p) ? 'bad' : ''}" data-id="${p.id}" style="direction:ltr;cursor:pointer">
-        <div class="c0" style="font-weight:800">${p.sku}</div><div class="n" dir="auto">${esc(p.name)}${syn[p.id]?.length ? ` <span class="muted" style="font-size:.7rem">🎤${syn[p.id].length}</span>` : ''}</div>
+        <div class="c0" style="font-weight:800">${p.sku}</div><div class="n" dir="auto">${esc(p.name)}${syn[p.id]?.length > 1 ? ` <span class="muted" style="font-size:.7rem">🎤${syn[p.id].length - 1}</span>` : ''}</div>
         <div class="num ${!p.purchase_price ? 'z' : ''}">${priceShort(p.purchase_price)}</div><div class="num ${!p.sale_price ? 'z' : ''}">${priceShort(p.sale_price)}</div>
         <div class="num ${p.qty <= 0 ? 'z' : ''}">${qtyStr(p.qty) || 0}</div></div>`;
     $('#list').innerHTML = [...groups].map(([d, ps]) => {
@@ -75,7 +75,7 @@ export async function renderStock(app) {
     openModal({
       title: `تعديل المنتج · ${p.sku}`, tall: true,
       html: `<div class="lbl">اسم المنتج</div><input id="n" class="inp" value="${esc(p.name)}">
-        <div class="row"><div style="flex:1"><div class="lbl">الكود (الصنف + رقم المنتج)</div><input id="s" class="inp" inputmode="numeric" value="${p.sku}" ${can.manage_stock ? '' : 'disabled'}></div>
+        <div class="row"><div style="flex:1"><div class="lbl">الصنف (رقم المنتج يقترحه البرنامج)</div><input id="s" class="inp" inputmode="numeric" maxlength="1" dir="ltr" value="${catOf(p.sku)}" ${can.manage_stock ? '' : 'disabled'}><div class="muted" id="cpv" dir="ltr" style="font-size:.85rem;margin-top:2px">${p.sku}</div></div>
           <div style="flex:1"><div class="lbl">الكمية</div><input id="q" class="inp" inputmode="decimal" value="${qtyStr(p.qty) || 0}" ${can.manage_stock ? '' : 'disabled'}></div></div>
         <div class="row"><div style="flex:1"><div class="lbl">سعر الشراء</div><input id="pa" class="inp" inputmode="decimal" value="${price4(p.purchase_price) || 0}" ${can.edit_purchase_price ? '' : 'disabled'}></div>
           <div style="flex:1"><div class="lbl">سعر البيع</div><input id="pv" class="inp" inputmode="decimal" value="${price4(p.sale_price) || 0}" ${can.edit_sale_price ? '' : 'disabled'}></div></div>
@@ -91,7 +91,10 @@ export async function renderStock(app) {
           try {
             const patch = {};
             if (v('#n') !== p.name) patch.name = v('#n');
-            if (can.manage_stock && v('#s') !== p.sku) patch.sku = v('#s');
+            if (can.manage_stock && v('#s') !== catOf(p.sku)) {                          // only the category is asked: the number is the smallest free one of that category
+              if (!/^[0-9]$/.test(v('#s'))) throw Object.assign(new Error('BAD_CATEGORY'), { code: 'BAD_CATEGORY' });
+              patch.sku = await eng.products.nextCode(v('#s'));
+            }
             if (can.edit_purchase_price && v('#pa') !== (price4(p.purchase_price) || '0')) patch.purchasePrice = v('#pa');
             if (can.edit_sale_price && v('#pv') !== (price4(p.sale_price) || '0')) patch.salePrice = v('#pv');
             if (Object.keys(patch).length) await eng.products.update(p.id, patch);
@@ -100,12 +103,20 @@ export async function renderStock(app) {
             toast('تم الحفظ'); load();
           } catch (e) { m.querySelector('#err').textContent = errText(e) + (e.details?.sku ? ` (رقم ${e.details.sku})` : ''); return false; }
         } }],
-      onOpen: (m) => { m.querySelectorAll('input').forEach((i) => i.addEventListener('focus', () => i.select())); bindSynMic(m); },
+      onOpen: (m) => {
+        m.querySelectorAll('input').forEach((i) => i.addEventListener('focus', () => i.select())); bindSynMic(m);
+        const s = m.querySelector('#s'), pv = m.querySelector('#cpv');                // the code that the category will give, shown while typing
+        s.addEventListener('input', async () => {
+          const c = s.value.trim();
+          if (!/^[0-9]$/.test(c)) { pv.textContent = ''; return; }
+          pv.textContent = c === catOf(p.sku) ? p.sku : await eng.products.nextCode(c).catch(() => '');
+        });
+      },
     });
   }
 
   // ---- synonyms: what the sellers really say (جبص = جبس = كبس). Typed or dictated; separated by - or a new line; "مسمار 5/6/7" = three words.
-  const synBlock = (list = []) => `<div class="lbl">المرادفات (ما ينطقه البائع)</div>
+  const synBlock = (list = []) => `<div class="lbl">المرادفات (الأول هو اسم المنتج، ثم ما ينطقه البائع)</div>
     <textarea id="syn" class="inp" rows="3" dir="auto" placeholder="جبص - جبس - كبس">${esc(list.join(' - '))}</textarea>
     ${app.cfg?.voice_search !== false && voiceSupported() ? '<div class="row" style="align-items:center;gap:8px"><button type="button" class="s-mic" id="synmic">🎤</button><span class="muted" style="font-size:.8rem">اضغط وانطق كلمة، فتُضاف إلى القائمة</span></div>' : ''}`;
   function bindSynMic(m) {

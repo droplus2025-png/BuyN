@@ -65,6 +65,15 @@ async function writeSyn(ctx, tx, id, list) {
   if (cur) await tx.update('settings', SYN + id, row); else await tx.insert('settings', { key: SYN + id, ...row });
 }
 
+// The NAME of a product is always its FIRST synonym. It is derived, never stored twice: a renamed product shows its new name first by itself.
+const named = (p, words = []) => [p.name, ...words.filter((w) => normText(w) !== normText(p.name))];
+// The synonyms box starts with the name: take it off before splitting (a name may contain - , / that would be cut). Only a WHOLE leading name goes.
+function stripName(input, p) {
+  if (Array.isArray(input)) return input.filter((w, i) => !(i === 0 && normText(w) === normText(p.name)));
+  const s = String(input ?? '').trim(), n = p.name.trim();
+  return s.toLowerCase().startsWith(n.toLowerCase()) && /^\s*(?:[-,،;؛|\n\r]|$)/.test(s.slice(n.length)) ? s.slice(n.length) : s;
+}
+
 const isEmpty = (p) => !p.deleted_at && !Number(p.qty) && !Number(p.purchase_price) && !Number(p.sale_price);   // does not exist in the shop (yet)
 async function hidingEmpty(tx) { return (await tx.get('settings', 'hide_empty'))?.value === true; }
 const entryName = (e, lang) => (lang === 'ar' && e.ar ? e.ar : e.fr);
@@ -133,6 +142,11 @@ export function productsApi(ctx) {
             changed_by: ctx.userId ?? null, changed_at: ctx.now().toISOString() });
         }
         await audit(ctx, tx, 'update', 'products', id, p, u);
+        if (patch.name && normText(patch.name) !== normText(p.name)) {            // renamed: the old name stays a synonym (the new one is first by itself)
+          const have = ((await synMap(tx)).get(id) || []).filter((w) => normText(w) !== normText(patch.name));
+          if (!have.some((w) => normText(w) === normText(p.name))) have.push(p.name);
+          await writeSyn(ctx, tx, id, have.slice(0, 40));
+        }
         return u;
       });
     },
@@ -150,20 +164,23 @@ export function productsApi(ctx) {
     // ---- synonyms (the dictionary of the shop). Anybody who can see the stock can add words; the owner can paste a whole table.
     async synonyms(id) {
       ctx.access.require('view_stock');
-      return store.transaction(async (tx) => (await synMap(tx)).get(id) || []);
+      return store.transaction(async (tx) => { const p = await tx.get('products', id); return p ? named(p, (await synMap(tx)).get(id) || []) : []; });
     },
-    async allSynonyms() {                                                  // { productId: [words] } for the stock screen
+    async allSynonyms() {                                                  // { productId: [name, ...words] } for every live product (stock screen)
       ctx.access.require('view_stock');
-      return store.transaction(async (tx) => Object.fromEntries([...(await synMap(tx))].filter(([, w]) => w.length)));
+      return store.transaction(async (tx) => {
+        const syn = await synMap(tx);
+        return Object.fromEntries((await tx.find('products', (p) => !p.deleted_at)).map((p) => [p.id, named(p, syn.get(p.id) || [])]));
+      });
     },
-    async setSynonyms(id, input) {                                          // replaces the list of this product
+    async setSynonyms(id, input) {                                          // replaces the list of this product (its name stays first by itself)
       ctx.access.require('view_stock');
-      const list = splitSynonyms(input);
       return store.transaction(async (tx) => {
         const p = await tx.get('products', id);
         if (!p || p.deleted_at) fail('UNKNOWN_PRODUCT', 'Unknown product');
-        await writeSyn(ctx, tx, id, list.filter((w) => normText(w) !== normText(p.name)));     // the name itself is already known
-        return (await synMap(tx)).get(id) || [];
+        const list = splitSynonyms(stripName(input, p));
+        await writeSyn(ctx, tx, id, list.filter((w) => normText(w) !== normText(p.name)));
+        return named(p, (await synMap(tx)).get(id) || []);
       });
     },
     // paste of the dictionary table: rows = [{ name, synonyms }] (name = product name in the stock). Words are ADDED, nothing is erased.

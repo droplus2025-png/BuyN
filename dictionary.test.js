@@ -113,11 +113,11 @@ test('dictionary: an employee adds words by himself; typed search finds synonyms
   const emp = createEngine({ store, session: await auth.login('5678'), now });
   const plat = await eng.products.byName('platre');
   await emp.products.setSynonyms(plat.id, 'جبص - جبس');                       // the employee teaches the program
-  assert.deepEqual(await eng.products.synonyms(plat.id), ['جبص', 'جبس']);
+  assert.deepEqual(await eng.products.synonyms(plat.id), ['platre', 'جبص', 'جبس']);          // the name is the first synonym
   await assert.rejects(emp.products.importSynonyms([{ name: 'platre', synonyms: 'x1' }]), (e) => e.code === 'PERMISSION_DENIED');   // pasting a whole table = owner job
   assert.equal((await eng.products.search('جبس'))[0].name, 'platre');
-  await eng.products.setSynonyms(plat.id, 'platre - كبص');                      // the name itself is not stored again
-  assert.deepEqual(await eng.products.synonyms(plat.id), ['كبص']);
+  await eng.products.setSynonyms(plat.id, 'platre - كبص');                      // the name is first and never doubled
+  assert.deepEqual(await eng.products.synonyms(plat.id), ['platre', 'كبص']);
   await eng.products.remove(plat.id);
   assert.equal((await eng.products.voice([{ t: 'كبص', c: 0.8 }])).items.length, 0);
   await eng.products.restore(plat.id);
@@ -207,4 +207,22 @@ test('empty products: counted, hidden (setting) or deleted; a product with stock
   assert.deepEqual(await eng.products.removeEmpty(), { removed: 28 });
   assert.equal((await eng.products.search('', 100)).length, 2);
   assert.equal(await eng.products.emptyCount(), 0);
+});
+
+test('synonyms: the name is the first synonym of every product, automatically', async () => {
+  const { eng } = await shop();
+  const sp = await eng.products.create({ name: 'vis spax 6,5-2', cat: '1' }), ska = await eng.products.create({ name: 'ska', cat: '1' });
+  const all = await eng.products.allSynonyms();
+  assert.deepEqual(all[sp.id], ['vis spax 6,5-2']);                                   // a product with no word at all still has its name
+  assert.deepEqual(all[ska.id], ['ska']);
+  // the box text starts with the name; a name with separators is not cut; a longer text that only begins with the name is not stripped
+  await eng.products.setSynonyms(sp.id, 'vis spax 6,5-2 - فيس - سباكس');
+  assert.deepEqual(await eng.products.synonyms(sp.id), ['vis spax 6,5-2', 'فيس', 'سباكس']);
+  await eng.products.setSynonyms(ska.id, 'ska noir');
+  assert.deepEqual(await eng.products.synonyms(ska.id), ['ska', 'ska noir']);
+  await eng.products.setSynonyms(ska.id, '');                                         // emptying the box never removes the name
+  assert.deepEqual(await eng.products.synonyms(ska.id), ['ska']);
+  // renamed: the new name comes first, the old one stays a synonym
+  await eng.products.update(ska.id, { name: 'ska eco' });
+  assert.deepEqual(await eng.products.synonyms(ska.id), ['ska eco', 'ska']);
 });
