@@ -17,13 +17,14 @@ import { renderPurchase } from './ui-purchase.js';
 import { renderReturn } from './ui-returns.js';
 import { renderInvoices } from './ui-invoices.js';
 import { renderDebts } from './ui-debts.js';
+import { renderDebtsHub, renderReturnsHub } from './ui-hub.js';
 import { renderExpenses } from './ui-expenses.js';
 import { renderCash } from './ui-cash.js';
 import { renderStock } from './ui-stock.js';
 import { renderAdmin } from './ui-admin.js';
 import { renderCraftsmen } from './ui-craftsmen.js';
 
-const SCREENS = { login: renderLogin, setup: renderSetup, linkdevice: renderLinkDevice, adopting: renderAdopting, home: renderHome, soon: renderSoon, sale: renderSale, calc: renderCalc, purchase: renderPurchase, return: renderReturn, invoices: renderInvoices, debts: renderDebts, expenses: renderExpenses, cash: renderCash, stock: renderStock, craftsmen: renderCraftsmen, admin: renderAdmin };
+const SCREENS = { login: renderLogin, setup: renderSetup, linkdevice: renderLinkDevice, adopting: renderAdopting, home: renderHome, soon: renderSoon, sale: renderSale, calc: renderCalc, purchase: renderPurchase, return: renderReturn, invoices: renderInvoices, debts: renderDebts, debtshub: renderDebtsHub, returnshub: renderReturnsHub, expenses: renderExpenses, cash: renderCash, stock: renderStock, craftsmen: renderCraftsmen, admin: renderAdmin };
 export const app = { screen: null, updatePending: false };
 
 // a pressed button changes colour at once (touch screens: :active is too short to see)

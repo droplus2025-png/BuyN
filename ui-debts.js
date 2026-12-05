@@ -3,10 +3,10 @@ import { mount, $, esc, header, toast, errText, openModal, money, TYPE_AR, fmtWh
 import { money as M } from './index.js';
 import { showInvoice } from './ui-invoices.js';
 
-export async function renderDebts(app, { mode = 'customer' } = {}) {
+export async function renderDebts(app, { mode = 'customer', open: openId = null } = {}) {
   const eng = app.engine, can = app.session.permissions, cust = mode === 'customer';
   const pc = document.body.classList.contains('pcmode');      // computer: party list | selected party side by side
-  let open = null, rowsNow = [];                             // id of the expanded party
+  let open = openId, rowsNow = [];                             // id of the expanded party
   let showAll = false;                                       // also list the people who owe nothing (their paid invoices are kept)
   mount(`<div class="screen">${header(cust ? 'ديون الزبناء' : 'مستحقات الموردين')}<div class="${pc ? 'body split' : 'body col'}">${pc ? '<div class="split-list pcx-a">' : ''}
     <div class="dbt-top"><input id="q" class="inp" placeholder="🔍 بحث بالاسم أو الهاتف" autocomplete="off"><div class="dbt-sum"><span>${cust ? 'إجمالي الديون' : 'إجمالي المستحقات'}</span><b id="sum">0</b></div></div>

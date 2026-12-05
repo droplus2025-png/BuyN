@@ -136,3 +136,8 @@ body.pcmode .pcx-a>.payrow{margin-top:auto}
 .cr-trades{flex-wrap:wrap;overflow:visible;gap:8px}
 .cr-list[hidden]{display:none}
 body.pcmode .pcx-a>#tlist{flex:1;min-height:0;overflow:auto}
+
+/* « ديون » and « مرتجعات »: two lists side by side, the heading of each is a button */
+.hub-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-radius:14px;border:1px solid var(--gold);background:linear-gradient(180deg,#123fa8,#0a2a7c);color:var(--gold);font-weight:800;font-size:1.15rem}
+.hub-head .hub-sum{color:var(--amber);font-size:1.25rem}
+.hub-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px}

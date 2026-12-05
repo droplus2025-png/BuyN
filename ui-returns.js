@@ -30,7 +30,7 @@ function askExternal(app, items) {
   }));
 }
 
-export async function renderReturn(app, { mode = 'customer' } = {}) {
+export async function renderReturn(app, { mode = 'customer', invoice = null } = {}) {
   const eng = app.engine, cust = mode === 'customer';
   const pc = document.body.classList.contains('pcmode');      // computer: invoice list | return form side by side
   let shown = null;
@@ -131,5 +131,6 @@ export async function renderReturn(app, { mode = 'customer' } = {}) {
       buttons: [{ label: 'تم' }, ...(msg?.link ? [{ label: 'واتساب', cls: 'gold', onClick: () => { window.open(msg.link, '_blank'); eng.share.markSent(msg.invoice_id).catch(() => {}); } }] : [])],
     });
   }
-  list();
+  await list();
+  if (invoice) open(invoice);                                // coming from the « مرتجعات » screen: this invoice is already chosen
 }

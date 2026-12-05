@@ -10,10 +10,10 @@ import { money as M } from './index.js';
 import { beep } from './beep.js';
 import { parseExpr, termsToLines, evaluateArithmetic } from './calc.js';
 
-const MENU = [['home', 'الرئيسية'], ['invoices', 'فواتير'], ['purchase', 'شراء'], ['expenses', 'مصاريف'], ['customers', 'ديون الزبناء'], ['suppliers', 'مستحقات الموردين'],
-  ['custret', 'ارجاع من زبون'], ['supret', 'ارجاع للمورد'], ['stock', 'المخزون'], ['cash', 'الصندوق'], ['craftsmen', 'الحرفيين'], ['admin', 'الاعدادات و التقارير'], ['logout', 'خروج']];
-const GO = { invoices: ['invoices'], purchase: ['purchase'], expenses: ['expenses'], customers: ['debts', { mode: 'customer' }], suppliers: ['debts', { mode: 'supplier' }],
-  custret: ['return', { mode: 'customer' }], supret: ['return', { mode: 'supplier' }], stock: ['stock'], cash: ['cash'], craftsmen: ['craftsmen'], admin: ['admin'] };
+const MENU = [['home', 'الرئيسية'], ['invoices', 'فواتير'], ['purchase', 'شراء'], ['expenses', 'مصاريف'], ['debts', 'ديون'],
+  ['returns', 'مرتجعات'], ['stock', 'المخزون'], ['cash', 'الصندوق'], ['craftsmen', 'الحرفيين'], ['admin', 'الاعدادات و التقارير'], ['logout', 'خروج']];
+const GO = { invoices: ['invoices'], purchase: ['purchase'], expenses: ['expenses'], debts: ['debtshub'],
+  returns: ['returnshub'], stock: ['stock'], cash: ['cash'], craftsmen: ['craftsmen'], admin: ['admin'] };
 const LETTERS = { latin: ['abcde', 'fghijkl', 'mnopqrs', 'tvwxyz'], ar: ['ضصثقفغعهخح', 'شسيبلاتنمك', 'ئءؤرلاىةوز', 'ظطذدجچ'] };
 // digit keys + frequent keys double size: x + = and pay take two cells
 const NUM = [['1', 1, 1], ['2', 2, 1], ['3', 3, 1], ['⌫', 4, 1, 1, 1, 'fn'], ['C', 5, 1, 1, 1, 'fn'], ['4', 1, 2], ['5', 2, 2], ['6', 3, 2], ['×', 4, 2, 1, 2, 'op big'], ['+', 5, 2, 1, 2, 'op big'],
@@ -21,7 +21,7 @@ const NUM = [['1', 1, 1], ['2', 2, 1], ['3', 3, 1], ['⌫', 4, 1, 1, 1, 'fn'], [
 
 
 export const menuOf = (n, p = {}) => ({ home: 'home', sale: 'home', calc: 'home', soon: 'home', invoices: 'invoices', purchase: 'purchase', expenses: 'expenses', cash: 'cash', stock: 'stock', craftsmen: 'craftsmen', admin: 'admin' }[n]
-  || (n === 'debts' ? (p.mode === 'supplier' ? 'suppliers' : 'customers') : n === 'return' ? (p.mode === 'supplier' ? 'supret' : 'custret') : 'home'));
+  || (n === 'debts' || n === 'debtshub' ? 'debts' : n === 'return' || n === 'returnshub' ? 'returns' : 'home'));
 
 // The blue top bar and the blue right menu stay on screen for EVERY screen on the computer; only #work changes.
 export function ensureShell(app, active) {
