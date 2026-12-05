@@ -21,6 +21,7 @@ export async function renderPurchase(app) {
     <div id="list" style="flex:1;overflow:auto;min-height:0"></div>
     <div class="payrow"><button class="btn teal" id="pay" disabled>تأكيد</button><div class="totalbox"><div class="l">الإجمالي</div><div class="v" id="tot">0</div></div></div>
   </div></div></div></div>`);
+  if (document.body.classList.contains('pcmode')) $('.c1').append($('.payrow'));   // computer: confirm + total sit under the form, on the right (pc.css pushes them to the bottom)
   $('#hdrBack').onclick = async () => { if (lines.length && !(await confirmBox('قائمة الشراء غير فارغة', 'الخروج دون حفظ؟', 'خروج', 'بقاء'))) return; app.go('home'); };
 
   const safe = (fn, d = 0) => { try { return fn(); } catch { return d; } };

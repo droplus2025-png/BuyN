@@ -129,3 +129,10 @@ body.pcmode #work .hdr .title::before,body.pcmode #work .hdr .title::after{conte
 /* inside a surface the pieces stack and fill it */
 body.pcmode .pcx-a .chips{flex-wrap:wrap;overflow:visible;gap:8px}body.pcmode .pcx-a .chip{padding:10px 14px}
 body.pcmode .pcx-a>#list,body.pcmode .pcx-a>#main,body.pcmode .pcx-b>#list,body.pcmode .pcx-b>#main{flex:1;min-height:0}
+
+/* purchase: confirm + total under the form, on the right */
+body.pcmode .pcx-a>.payrow{margin-top:auto}
+/* craftsmen: the trade buttons and the list of the chosen trade (right-hand surface) */
+.cr-trades{flex-wrap:wrap;overflow:visible;gap:8px}
+.cr-list[hidden]{display:none}
+body.pcmode .pcx-a>#tlist{flex:1;min-height:0;overflow:auto}

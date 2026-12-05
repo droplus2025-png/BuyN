@@ -1,24 +1,34 @@
 // Craftsmen list: search + add on the first row, one line per craftsman (name · trade · district · WhatsApp), details on tap (phone, edit, delete). Deleted ones: button at the bottom.
+// One button per trade in use: a tap shows only that trade (computer: in the right-hand surface, under the buttons; phone: the list itself is filtered).
 import { mount, $, esc, header, toast, errText, openModal, confirmBox } from './ui-core.js';
 
 export async function renderCraftsmen(app) {
   const eng = app.engine;
-  let showDeleted = false;
+  let showDeleted = false, trade = '';                                                      // trade = the selected trade button ('' = none)
   // first row: search + add. One line per craftsman (name · trade · district · WhatsApp); a tap opens the details.
   // The list of deleted craftsmen is reached from the button at the bottom.
   const pc = document.body.classList.contains('pcmode');                                   // computer: right = title, search, buttons / left = the list
   const top = '<div class="cr-top"><input id="q" class="inp" placeholder="🔍 بحث" autocomplete="off" aria-label="بحث بالاسم أو الحرفة أو الحي أو الهاتف"><button class="btn gold" id="add">+ إضافة</button></div>';
   const del = '<button class="btn" id="toggleDel">🗑 الحرفيون المحذوفون</button>';
-  mount(pc ? `<div class="screen">${header('قائمة الحرفيين')}<div class="body pcs"><div class="pcs-side pcx-a">${top}${del}</div>
+  const tradeBtns = '<div class="chips cr-trades" id="trades"></div>';
+  mount(pc ? `<div class="screen">${header('قائمة الحرفيين')}<div class="body pcs"><div class="pcs-side pcx-a">${top}${del}${tradeBtns}<div id="tlist" class="cr-list" hidden></div></div>
       <div class="pcs-main pcx-b"><div id="list" class="cr-list"></div></div></div></div>`
-    : `<div class="screen">${header('قائمة الحرفيين')}<div class="body col">${top}<div id="list" class="cr-list"></div>${del}</div></div>`);
+    : `<div class="screen">${header('قائمة الحرفيين')}<div class="body col">${top}${tradeBtns}<div id="list" class="cr-list"></div>${del}</div></div>`);
   const back = $('#hdrBack'); if (back) back.onclick = () => app.go('home');
 
   async function load() {
     const q = $('#q').value.trim().toLowerCase(), digits = q.replace(/\D/g, '').replace(/^0+/, '');
     const rows = (await eng.craftsmen.list({ deleted: showDeleted })).filter((r) => !q
       || [r.name, r.trade, r.district || ''].some((x) => x.toLowerCase().includes(q)) || (digits.length >= 3 && r.phone_norm.includes(digits)));
-    $('#list').innerHTML = rows.length ? rows.map((r) => `
+    const trades = showDeleted ? [] : await eng.craftsmen.trades();
+    if (!trades.includes(trade)) trade = '';
+    $('#trades').innerHTML = trades.map((t) => `<button type="button" class="chip ${t === trade ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('');
+    const mine = trade ? rows.filter((r) => r.trade === trade) : rows;
+    paint($('#list'), pc ? rows : mine);                                                      // computer: the full list stays on the left
+    if (pc) { $('#tlist').hidden = !trade; if (trade) paint($('#tlist'), mine); }              //           and the chosen trade is shown on the right
+  }
+  function paint(box, rows) {
+    box.innerHTML = rows.length ? rows.map((r) => `
       <div class="card cr" data-id="${r.id}">
         <div class="cr-line" role="button" tabindex="0" aria-expanded="false">
           <span class="cr-name">${esc(r.name)}</span><span class="cr-trade">${esc(r.trade)}</span>
@@ -31,11 +41,11 @@ export async function renderCraftsmen(app) {
             : '<button class="btn act" data-a="edit" style="flex:1">تعديل</button><button class="btn red act" data-a="del" style="flex:1">حذف</button>'}</div>
         </div>
       </div>`).join('') : `<div class="muted" style="padding:14px">${showDeleted ? 'لا يوجد محذوفون' : 'لا يوجد حرفيون بعد'}</div>`;
-    $('#list').querySelectorAll('.cr').forEach((card) => {
+    box.querySelectorAll('.cr').forEach((card) => {
       const line = card.querySelector('.cr-line');
       const toggle = () => {
         const open = !card.classList.contains('open');
-        $('#list').querySelectorAll('.cr.open').forEach((x) => { x.classList.remove('open'); x.querySelector('.cr-line').setAttribute('aria-expanded', 'false'); });
+        box.querySelectorAll('.cr.open').forEach((x) => { x.classList.remove('open'); x.querySelector('.cr-line').setAttribute('aria-expanded', 'false'); });
         card.classList.toggle('open', open); line.setAttribute('aria-expanded', String(open));
       };
       line.addEventListener('click', (e) => { if (!e.target.closest('.cr-wa')) toggle(); });          // the WhatsApp link only opens WhatsApp
@@ -84,6 +94,7 @@ export async function renderCraftsmen(app) {
     });
   }
 
+  $('#trades').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; trade = trade === b.dataset.t ? '' : b.dataset.t; load(); });
   $('#add').onclick = () => form();
   let timer; $('#q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 150); });
   $('#toggleDel').onclick = () => {
