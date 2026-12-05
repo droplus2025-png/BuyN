@@ -8,10 +8,10 @@ export async function renderDebts(app, { mode = 'customer' } = {}) {
   const pc = document.body.classList.contains('pcmode');      // computer: party list | selected party side by side
   let open = null, rowsNow = [];                             // id of the expanded party
   let showAll = false;                                       // also list the people who owe nothing (their paid invoices are kept)
-  mount(`<div class="screen">${header(cust ? 'ديون الزبناء' : 'مستحقات الموردين')}<div class="${pc ? 'body split' : 'body col'}">${pc ? '<div class="split-list">' : ''}
+  mount(`<div class="screen">${header(cust ? 'ديون الزبناء' : 'مستحقات الموردين')}<div class="${pc ? 'body split' : 'body col'}">${pc ? '<div class="split-list pcx-a">' : ''}
     <div class="dbt-top"><input id="q" class="inp" placeholder="🔍 بحث بالاسم أو الهاتف" autocomplete="off"><div class="dbt-sum"><span>${cust ? 'إجمالي الديون' : 'إجمالي المستحقات'}</span><b id="sum">0</b></div></div>
     <div class="dbt-tabs"><button class="dbt-tab on" data-all="0">${cust ? 'الديون' : 'المستحقات'}</button><button class="dbt-tab" data-all="1">الكل (مسدَّدة)</button>${can.add_previous_debt ? `<button class="dbt-tab add" id="prev">+ ${cust ? 'دين سابق' : 'مستحق سابق'}</button>` : ''}</div>
-    <div id="list" style="flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px"></div>${pc ? '</div><div id="pane" class="split-pane"></div>' : ''}</div></div>`);
+    <div id="list" style="flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px"></div>${pc ? '</div><div id="pane" class="split-pane pcx-b"></div>' : ''}</div></div>`);
   $('#hdrBack').onclick = () => app.go('home');
 
   async function load() {

@@ -6,13 +6,13 @@ import { DEFAULT_SETTINGS } from './settings.js';
 import { renderSyncCard } from './ui-sync.js';
 import { openChangeCode } from './ui-login.js';
 import { trendHtml, pickIndex } from './ui-trend.js';
-import { accordion, toggleAcc } from './ui-acc.js';
+import { accordion, toggleAcc, pcSplit } from './ui-acc.js';
 
 const GROUPS = { sales: 'البيع', purchases: 'الشراء', returns: 'الإرجاع', money: 'المال والصندوق', stock: 'المخزون', other: 'أخرى' };
 
 export async function renderAdmin(app) {
   const eng = app.engine, auth = app.auth, S = app.session, c = app.cfg;
-  mount(`<div class="screen">${header('الإدارة')}<div class="body cards" id="b"></div></div>`);
+  mount(`<div class="screen">${header('الإدارة')}<div class="body cards pcx" id="b"></div></div>`);
   $('#hdrBack').onclick = () => app.go('home');
   $('#b').addEventListener('click', (e) => { const b = e.target.closest('.per'); if (b) { app.statDays = Number(b.dataset.d); draw(); } });
 
@@ -131,7 +131,7 @@ export async function renderAdmin(app) {
         <button class="btn red" id="resetStock" style="margin-top:8px;width:100%">تصفير المخزون — الكميات والأسعار إلى 0، ويبقى القاموس والتعلّم</button></div>`;
 
     if (app.sync) renderSyncCard(app, $('#syncCard'));
-    accordion($('#b'), app);                                              // every block becomes a button (handlers stay: the blocks are only moved)
+    accordion($('#b'), app); pcSplit($('#b'));                                              // every block becomes a button (handlers stay: the blocks are only moved)
 
     // ---- invoice template editor with live preview
     const readTpl = () => {

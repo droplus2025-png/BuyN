@@ -3,7 +3,7 @@
 import { catOf } from './products.js';
 import { openProductForm } from './ui-productform.js';
 import { bindMic, voiceSupported } from './voice-ui.js';
-import { mount, $, esc, header, pcTitle, toast, errText, openModal, confirmBox, price4, qtyStr, priceShort } from './ui-core.js';
+import { mount, $, esc, header, toast, errText, openModal, confirmBox, price4, qtyStr, priceShort } from './ui-core.js';
 
 export async function renderStock(app) {
   const eng = app.engine, can = app.session.permissions;
@@ -18,8 +18,8 @@ export async function renderStock(app) {
     </div>
     <div class="muted" id="count"></div>`;
   const trashBtn = can.manage_stock ? '<button class="btn" id="trash">المنتجات المحذوفة</button>' : '';
-  mount(pc ? `<div class="screen"><div class="body pcs"><div class="pcs-side">${pcTitle('المنتجات')}${top}${trashBtn}</div>
-      <div class="pcs-main"><div id="list"></div></div></div></div>`
+  mount(pc ? `<div class="screen">${header('المنتجات')}<div class="body pcs"><div class="pcs-side pcx-a">${top}${trashBtn}</div>
+      <div class="pcs-main pcx-b"><div id="list"></div></div></div></div>`
     : `<div class="screen">${header('المنتجات')}<div class="body">${top}<div id="list" style="overflow:auto;flex:1;min-height:0"></div>${trashBtn}</div></div>`);
   const back = $('#hdrBack'); if (back) back.onclick = () => app.go('home');
 

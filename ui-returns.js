@@ -36,8 +36,8 @@ export async function renderReturn(app, { mode = 'customer' } = {}) {
   let shown = null;
   const types = cust ? ['sale', 'quick_sale'] : ['purchase'];
   mount(`<div class="screen">${header(cust ? 'إرجاع من زبون' : 'إرجاع للمورد')}<div class="${pc ? 'body split' : 'body col'}">
-    ${pc ? '<div class="split-list">' : ''}<input id="q" class="inp" placeholder="🔍 رقم الفاتورة أو اسم / هاتف ${cust ? 'الزبون' : 'المورد'}" autocomplete="off">
-    <div id="main" style="flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px"></div>${pc ? '</div><div id="pane" class="split-pane"><div id="pbody"></div>' : ''}
+    ${pc ? '<div class="split-list pcx-a">' : ''}<input id="q" class="inp" placeholder="🔍 رقم الفاتورة أو اسم / هاتف ${cust ? 'الزبون' : 'المورد'}" autocomplete="off">
+    <div id="main" style="flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px"></div>${pc ? '</div><div id="pane" class="split-pane pcx-b"><div id="pbody"></div>' : ''}
     <div id="foot"></div>${pc ? '</div>' : ''}</div></div>`);
   const out = () => (pc ? $('#pbody') : $('#main'));
   // computer: the program points to the next step (notice in the top bar + pulsing target)

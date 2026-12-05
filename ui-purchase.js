@@ -11,13 +11,13 @@ export async function renderPurchase(app) {
   let sel = null;          // selected product, or {isNew:true, name}
   const createdNew = new Map();   // new products already created by a previous (failed) attempt: reuse them, never create twice
 
-  mount(`<div class="screen">${header('شراء')}<div class="body"><div class="twocol"><div class="c1">
+  mount(`<div class="screen">${header('شراء')}<div class="body"><div class="twocol"><div class="c1 pcx-a">
         <div class="card" style="display:flex;flex-direction:column;gap:8px">
       <input id="pk" class="inp" placeholder="🔍 رقم المنتج أو اسمه" autocomplete="off">
       <div id="sug"></div><div id="picked" class="muted"></div>
       <div id="newbox" style="display:none">${codeBoxHtml()}</div>
       <div class="row"><input id="qt" class="inp" inputmode="decimal" placeholder="الكمية"><input id="pa" class="inp" inputmode="decimal" placeholder="سعر الشراء"><input id="pv" class="inp" inputmode="decimal" placeholder="سعر البيع"></div>
-      <button class="btn gold" id="addl">إضافة</button></div></div><div class="c2">
+      <button class="btn gold" id="addl">إضافة</button></div></div><div class="c2 pcx-b">
     <div id="list" style="flex:1;overflow:auto;min-height:0"></div>
     <div class="payrow"><button class="btn teal" id="pay" disabled>تأكيد</button><div class="totalbox"><div class="l">الإجمالي</div><div class="v" id="tot">0</div></div></div>
   </div></div></div></div>`);

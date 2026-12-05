@@ -40,7 +40,7 @@ export async function renderCash(app) {
         <div class="kv"><span>${fmtWhen(s.closed_at)}<br><span class="muted" style="font-size:.78rem">معدود ${money(s.counted_amount)} · متوقع ${money(s.expected_amount)}</span></span>
         <b style="color:${s.difference === 0 ? 'var(--ok)' : 'var(--red)'}">${s.difference === 0 ? 'مطابق ✓' : (s.difference > 0 ? '+' : '') + money(s.difference)}</b></div>`).join('') : '<div class="muted">لا إغلاقات بعد</div>'}</div>`;
     }
-    $('#b').innerHTML = pc ? `<div class="cols2"><div class="cols2-item">${html}</div><div class="cols2-item">${side}</div></div>` : html + side;
+    $('#b').innerHTML = pc ? `<div class="cols2"><div class="cols2-item pcx-a">${html}</div><div class="cols2-item pcx-b">${side}</div></div>` : html + side;
     $('#counted')?.addEventListener('input', () => nextStep(st)); nextStep(st);
 
     $('#open')?.addEventListener('click', async () => { try { await eng.cash.open(); draw(); } catch (e) { toast(errText(e), true); } });

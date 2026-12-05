@@ -3,13 +3,13 @@ import { mount, $, esc, header, toast, errText, money, fmtWhen } from './ui-core
 
 export async function renderExpenses(app) {
   const eng = app.engine, pc = document.body.classList.contains('pcmode');      // computer: form | list side by side
-  mount(`<div class="screen">${header('مصاريف')}<div class="body col">${pc ? '<div class="cols2"><div class="cols2-item">' : ''}
+  mount(`<div class="screen">${header('مصاريف')}<div class="body col">${pc ? '<div class="cols2"><div class="cols2-item pcx-a">' : ''}
     <div class="card" style="display:flex;flex-direction:column;gap:8px">
       <input id="amt" class="inp" inputmode="decimal" placeholder="المبلغ" autocomplete="off">
       <input id="desc" class="inp" placeholder="الوصف (كهرباء، نقل، إيجار…)" autocomplete="off">
       <div class="err" id="err"></div>
       <button class="btn teal big" id="go" style="font-size:1.3rem">تسجيل المصروف</button></div>
-    <div class="card" style="display:flex;justify-content:space-between"><span class="muted">مصاريف اليوم</span><b id="today" style="color:var(--gold)">0</b></div>${pc ? '</div><div class="cols2-item">' : ''}
+    <div class="card" style="display:flex;justify-content:space-between"><span class="muted">مصاريف اليوم</span><b id="today" style="color:var(--gold)">0</b></div>${pc ? '</div><div class="cols2-item pcx-b">' : ''}
     <div id="list" style="flex:1;overflow:auto;min-height:0"></div>${pc ? '</div></div>' : ''}</div></div>`);
   $('#hdrBack').onclick = () => app.go('home');
   $('#amt').focus();

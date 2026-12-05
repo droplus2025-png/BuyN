@@ -31,7 +31,7 @@ export async function renderInvoices(app, params = {}) {
   const search = '<input id="q" class="inp" placeholder="🔍 رقم الفاتورة أو اسم / هاتف" autocomplete="off">';
   const chips = `<div class="chips" id="chips">${FILTERS.map(([k, l]) => `<button class="chip ${k === filter ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>`;
   const listBox = '<div id="main" style="flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px"></div>';
-  mount(`<div class="screen">${header('الفواتير')}${pc ? `<div class="body split3"><div class="split-filters">${chips}</div><div class="split-list">${search}${listBox}</div><div id="pane" class="split-pane"><div class="muted" style="padding:14px">اختر فاتورة من القائمة</div></div></div>` : `<div class="body col">${search}${chips}${listBox}</div>`}</div>`);
+  mount(`<div class="screen">${header('الفواتير')}${pc ? `<div class="body split"><div class="split-list pcx-a">${chips}${search}${listBox}</div><div id="pane" class="split-pane pcx-b"><div class="muted" style="padding:14px">اختر فاتورة من القائمة</div></div></div>` : `<div class="body col">${search}${chips}${listBox}</div>`}</div>`);
   $('#hdrBack').onclick = () => back();
 
   async function list() {

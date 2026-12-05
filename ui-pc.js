@@ -4,7 +4,7 @@
 // Modes: calc (ordinary calculator) · quick (14+3×5+8 = lines, then pay) · inv (type a code, tap a result).
 // The category digit is never shown: a code is just a number to the seller.
 import { bindMic, voiceSupported } from './voice-ui.js';
-import { $, esc, toast, setPcTitle, errText, openModal, confirmBox, showStrip, money, price4, qtyStr, priceShort, payWindow, afterSale, holdCart, heldLabel, pickHeld } from './ui-core.js';
+import { $, esc, toast, errText, openModal, confirmBox, showStrip, money, price4, qtyStr, priceShort, payWindow, afterSale, holdCart, heldLabel, pickHeld } from './ui-core.js';
 import { openExternal } from './ui-external.js';
 import { money as M } from './index.js';
 import { beep } from './beep.js';
@@ -28,13 +28,12 @@ export function ensureShell(app, active) {
   document.body.classList.add('pcmode');
   if (!$('.pc')) {
     const d = new Date().toLocaleDateString('ar-MA-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    $('#app').innerHTML = `<div class="pc"><div class="pc-top"><div class="brand"><img src="logo.png" alt=""><b></b></div><div class="ptitle" id="ptitle"></div>
+    $('#app').innerHTML = `<div class="pc"><div class="pc-top"><div class="brand"><img src="logo.png" alt=""><b></b></div>
       <button class="tb salebtn" id="kbm">123⇄abc</button><button class="tb salebtn" id="sysk" title="لوحة مفاتيح النظام">⌨</button><div class="note" id="note"></div><div class="date">${esc(d)}</div></div>
       <div class="pc-body"><nav class="pc-menu">${MENU.filter(([id]) => id !== 'admin' || app.session?.role === 'owner').map(([id, t]) => `<button data-id="${id}">${t}</button>`).join('')}</nav><div id="work"></div></div></div>`;
     document.querySelectorAll('.pc-menu button').forEach((b) => b.addEventListener('click', () => (b.dataset.id === 'home' ? app.go('home') : b.dataset.id === 'logout' ? app.logout() : app.go(...GO[b.dataset.id]))));
   }
   $('.brand b').textContent = app.cfg?.store_name || '';
-  setPcTitle('');                                                              // each screen puts its own title right after this (header / pcTitle)
   document.querySelectorAll('.pc-menu button').forEach((b) => b.classList.toggle('on', b.dataset.id === active));
   document.querySelectorAll('.salebtn').forEach((b) => { b.style.visibility = active === 'home' ? 'visible' : 'hidden'; });
   if (active !== 'home') { $('#note').textContent = ''; $('#note').className = 'note'; }

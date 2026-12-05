@@ -19,6 +19,16 @@ export function accordion(root, app) {
   }
 }
 
+// computer: the blocks of the admin screen are shared between the two surfaces (first half | second half); the blocks themselves are only moved
+export function pcSplit(root) {
+  if (!document.body.classList.contains('pcmode')) return;
+  const kids = [...root.children], a = document.createElement('div'), b = document.createElement('div');
+  a.className = 'pcx-a'; b.className = 'pcx-b';
+  const half = Math.ceil(kids.length / 2);
+  kids.forEach((k, i) => (i < half ? a : b).append(k));
+  root.append(a, b);
+}
+
 export function toggleAcc(root, btn, app) {
   const k = btn.dataset.acc, was = app.adminOpen === k;
   app.adminOpen = was ? null : k;

@@ -2,18 +2,14 @@
 body.pcmode #app{max-width:none;margin:0;padding:0}
 .pc{flex:1;display:flex;flex-direction:column;min-height:0;font-size:1.05rem}
 .pc-top{display:flex;align-items:center;gap:10px;background:var(--bar);padding:6px 14px;border-bottom:2px solid var(--gold2)}
-.pc-top .brand{display:flex;align-items:center;gap:10px;min-width:214px}   /* 214 + the 10px gap = the width of the right-hand menu column, so the title plate lines up with the screen under it */.pc-top .brand img{height:48px;border-radius:8px}
+.pc-top .brand{display:flex;align-items:center;gap:10px;min-width:260px}.pc-top .brand img{height:48px;border-radius:8px}
 .pc-top .brand b{font-size:1.3rem;color:var(--gold)}
 .pc-top .note{flex:1;text-align:center;color:var(--silver)}.pc-top .date{color:var(--silver);font-weight:700}
 .tb{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 16px;font-weight:800;color:var(--silver)}
 .tb.on{background:var(--gold);color:var(--ink)}.tb:disabled{opacity:.35}
-.pc-body{flex:1;display:grid;grid-template-columns:210px minmax(0,1fr);gap:14px;padding:22px 14px 14px;min-height:0}   /* 22px on top: the title plate hangs ~12px under the bar */
+.pc-body{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,4fr);gap:14px;padding:14px;min-height:0}   /* menu 20% | two surfaces of 40% */
 #work{min-height:0;display:flex;flex-direction:column;overflow:auto}
 .pc-sale{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;min-height:0}
-#work>.screen{width:100%;max-width:1100px;margin:0 auto}
-#work>.screen:has(.split3,.split,.cols2,.twocol){max-width:none}   /* two-pane screens use the whole width */
-body.pcmode #work .hdr{display:none}   /* the title is in the top bar, the right-hand menu is the way back */
-body.pcmode #work .body{padding:0 0 4px}   /* every screen starts at the same edges: the shell already pads */
 .pc-menu{display:flex;flex-direction:column;gap:6px}
 .pc-menu button{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:12px;font-weight:800;color:var(--text);font-size:1.05rem}
 .pc-menu button.on{background:linear-gradient(#ffd966,var(--gold2));color:var(--ink)}
@@ -89,9 +85,6 @@ button.pressed{background:#22d3ee!important;color:#00175f!important;border-color
 .dupe{color:var(--amber);font-weight:700;min-height:0}
 
 /* invoices: type filters stacked in a column next to the menu | search + list | invoice */
-.split3{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1.05fr);gap:14px;min-height:0;flex:1}
-.split-filters .chips{flex-direction:column;flex-wrap:nowrap;gap:8px;overflow:visible}
-.split-filters .chip{width:100%;padding:14px 8px;font-size:1.05rem;text-align:center}
 
 /* Font on the computer. Arabic letters: Noto Naskh Arabic (bundled, SIL OFL, see OFL-NotoNaskhArabic.txt).
    Latin letters and digits (prices, codes, product names): Tajawal, else Dubai, else Segoe UI when installed. */
@@ -109,8 +102,6 @@ body.pcmode{font-family:'buyN',"Tajawal","Dubai","Segoe UI",system-ui,-apple-sys
 html:has(body.pcmode){font-size:17px}   /* Naskh letters have a small x-height: a little more size keeps them as readable as a sans font */
 
 /* two panes on the computer (stock, craftsmen ...): RIGHT = title + search + buttons, LEFT = the table, which starts right under the gold line */
-#work>.screen:has(.pcs){max-width:none}
-.pcs{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:14px;flex:1;min-height:0;padding:0;overflow:visible}
 .pcs-side{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
 .pcs-side .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pcs-side .row .btn{min-width:0;padding-inline:6px}   /* the action buttons never clip: 3 per line */
 .pcs-main{min-height:0;display:flex;flex-direction:column}
@@ -119,12 +110,22 @@ html:has(body.pcmode){font-size:17px}   /* Naskh letters have a small x-height: 
 .pc-center .sbox>.disp{flex:1;min-width:0}
 .pc-center .sbox .mic-in{min-height:0}
 
-/* screen title: a gold plate hanging from the top bar, like a signboard over the details below it */
-.pc-top{position:relative;z-index:6}
-.ptitle{display:none;align-self:stretch;align-items:center;gap:14px;position:relative;margin:-6px 0 -20px;padding:0 30px;white-space:nowrap;
-  font-size:1.5rem;font-weight:800;color:var(--ink);letter-spacing:.2px;
-  background:linear-gradient(180deg,#fff3b0 0%,#fdc621 46%,#d8941a 100%);
-  border:1px solid #fff0a6;border-top:0;border-radius:0 0 20px 20px;
-  box-shadow:0 8px 18px #000a,inset 0 1px 0 #fffbe3,inset 0 -3px 0 #a8690f66;text-shadow:0 1px 0 #ffeaa6aa}
-.ptitle.on{display:flex}
-.ptitle::before,.ptitle::after{content:"";width:9px;height:9px;transform:rotate(45deg);background:linear-gradient(135deg,#7a4b06,#b9770f);opacity:.75;border-radius:2px}
+
+/* ===== every screen but the home: menu 20% | surface A 40% (gold title on top) | surface B 40% =====
+   markup: .screen > .hdr (title) + .body (display:contents) holding .pcx-a (under the title) and .pcx-b (full height) */
+body.pcmode #work>.screen{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);column-gap:14px;row-gap:0;width:100%;max-width:none;margin:0;flex:1;min-height:0}
+body.pcmode #work>.screen>.body,body.pcmode .twocol,body.pcmode .cols2{display:contents}
+body.pcmode #work>.screen>.center{grid-column:1/-1;grid-row:2}
+body.pcmode .pcx-a,body.pcmode .pcx-b{min-height:0;min-width:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:14px;background:linear-gradient(180deg,#0b3aa066,#04257a99);border:1px solid var(--line)}
+body.pcmode .pcx-a{grid-column:1;grid-row:2;border-top:0;border-radius:0 0 18px 18px}
+body.pcmode .pcx-b{grid-column:2;grid-row:1/span 2;border-radius:18px}
+/* the title: a gold plate, the head of surface A */
+body.pcmode #work>.screen>.hdr{display:flex;grid-column:1;grid-row:1;align-items:center;justify-content:center;padding:12px 24px;
+  background:linear-gradient(180deg,#fff3b0 0%,#fdc621 46%,#d8941a 100%);border:1px solid #fff0a6;border-bottom:2px solid #b97a12;border-radius:18px 18px 0 0;
+  box-shadow:inset 0 1px 0 #fffbe3,0 4px 14px #0007}
+body.pcmode #work .hdr .back,body.pcmode #work .hdr .logo{display:none}   /* the right-hand menu is the way back */
+body.pcmode #work .hdr .title{display:flex;align-items:center;gap:16px;font-size:1.6rem;font-weight:800;color:var(--ink);text-shadow:0 1px 0 #ffeaa6aa}
+body.pcmode #work .hdr .title::before,body.pcmode #work .hdr .title::after{content:"";width:10px;height:10px;transform:rotate(45deg);border-radius:2px;background:linear-gradient(135deg,#7a4b06,#b9770f);opacity:.75}
+/* inside a surface the pieces stack and fill it */
+body.pcmode .pcx-a .chips{flex-wrap:wrap;overflow:visible;gap:8px}body.pcmode .pcx-a .chip{padding:10px 14px}
+body.pcmode .pcx-a>#list,body.pcmode .pcx-a>#main,body.pcmode .pcx-b>#list,body.pcmode .pcx-b>#main{flex:1;min-height:0}
