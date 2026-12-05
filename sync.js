@@ -94,7 +94,8 @@ export function createSync({ store, meta, transport, deviceId, codeStore = linkC
   }
   async function adopt(code) {
     await meta.set('adopting', true);               // if the app closes now, the next start finishes the job
-    await store.replaceAll({});                     // memory + disk + outbox: nothing of the old data (and nothing unsent) survives
+    const mine = await store.transaction((tx) => tx.get('settings', 'voice_stats')).catch(() => null);   // the voice counters belong to THIS device only
+    await store.replaceAll(mine ? { settings: [mine] } : {});   // memory + disk + outbox: nothing of the old data (and nothing unsent) survives
     await downloadAll(code);
     await meta.set('adopting', false);
   }

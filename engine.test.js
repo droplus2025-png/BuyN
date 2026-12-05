@@ -529,7 +529,7 @@ test('settings: sale_beep defaults to on and the owner can switch it off', async
   assert.equal((await w.owner.settings.get()).sale_beep, false);
 });
 
-test('reset stock: owner only, refused while invoices use products, frees the SKUs for a clean Excel re-import', async () => {
+test('reset stock: owner only, refused while invoices use products, zeroes quantities and prices, keeps the products, and an Excel import fills them again', async () => {
   const w = await world();
   await w.owner.products.create({ name: 'Marteau', purchasePrice: '30', salePrice: '40', qty: '5' });
   await w.owner.products.create({ name: 'Clou', purchasePrice: '1', salePrice: '2', qty: '100' });
@@ -539,12 +539,16 @@ test('reset stock: owner only, refused while invoices use products, frees the SK
   await rejects(w.owner.admin.resetStock(), 'STOCK_HAS_HISTORY');
   await w.owner.admin.resetOperations();
   const r = await w.owner.admin.resetStock();
-  assert.equal(r.products_removed, 2);
-  assert.equal((await w.owner.products.search('', 10)).length, 0);
+  assert.equal(r.products_reset, 2);
+  const after = await w.owner.products.search('', 10);
+  assert.deepEqual(after.map((x) => x.sku).sort(), ['01', '02']);                       // the products and their codes stay
+  assert.ok(after.every((x) => x.qty === 0 && !x.purchase_price && !x.sale_price));
   const imp = await w.owner.products.import([{ sku: '01', name: 'Marteau', purchasePrice: '30', salePrice: '40', qty: '5' }, { sku: '02', name: 'Clou', purchasePrice: '1', salePrice: '2', qty: '100' }]);
-  assert.equal(imp.created, 2); assert.equal(imp.skipped.length, 0);
+  assert.equal(imp.created, 0); assert.equal(imp.filled, 2); assert.equal(imp.skipped.length, 0);
   const again = await w.owner.products.search('', 10);
-  assert.deepEqual(again.map((x) => x.sku).sort(), ['01', '02']);
+  assert.deepEqual(again.map((x) => x.qty).sort((x, y) => x - y), [5000, 100000]);   // quantities are stored in thousandths
+  const imp2 = await w.owner.products.import([{ name: 'Marteau', purchasePrice: '99', salePrice: '99', qty: '9' }]);   // a product that is in the shop is never overwritten
+  assert.equal(imp2.filled, 0); assert.equal(imp2.skipped[0].reason, 'exists');
 });
 
 test('quick sale details: optional customer typed with the details (sync-safe: stored on the detail record)', async () => {

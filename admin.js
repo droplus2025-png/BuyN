@@ -31,16 +31,23 @@ export function adminApi(ctx) {
       await store.transaction((tx) => audit(ctx, tx, 'backup_restore', 'database', null, null, { exported_at: file.exported_at, ...v.counts }));
       return v.counts;
     },
-    // owner: empties the whole stock (products, quantities, prices history) and frees the SKU numbers, so a list kept in Excel
-    // can be imported again with the same numbers. Refused while invoices still point to products (reset the operations first).
+    // owner: empties the stock of the shop: every quantity and every price goes to 0 and the movements / price history are erased.
+    // The DICTIONARY survives untouched: the products (names, codes), their synonyms, the corrections learned by the voice search
+    // and its counters are never deleted (a product at 0 / 0 / 0 is simply "not in the shop yet"; an Excel import fills it again).
+    // Refused while invoices still point to products (reset the operations first).
     async resetStock() {
       ctx.access.requireOwner(); mainOnly();
       return store.transaction(async (tx) => {
         if ((await tx.all('invoice_lines')).some((l) => l.product_id)) fail('STOCK_HAS_HISTORY', 'توجد فواتير مرتبطة بالمنتجات: صفّر العمليات أولاً');
-        const n = (await tx.find('products', (p) => !p.deleted_at)).length;
-        for (const t of ['stock_movements', 'price_history', 'products', 'sku_registry', 'held_sales']) await tx.deleteAll(t);
-        await audit(ctx, tx, 'reset', 'stock', null, null, { products_removed: n });
-        return { products_removed: n };
+        const t = ctx.now().toISOString(); let n = 0;
+        for (const t2 of ['stock_movements', 'price_history', 'held_sales']) await tx.deleteAll(t2);
+        for (const p of await tx.all('products')) {
+          if (!p.qty && !p.purchase_price && !p.sale_price) continue;
+          await tx.update('products', p.id, { qty: 0, purchase_price: 0, sale_price: 0, updated_at: t });
+          if (!p.deleted_at) n++;
+        }
+        await audit(ctx, tx, 'reset', 'stock', null, null, { products_reset: n });
+        return { products_reset: n };
       }, { allowReset: true });
     },
     async resetOperations() {

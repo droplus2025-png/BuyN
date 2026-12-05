@@ -226,3 +226,21 @@ test('synonyms: the name is the first synonym of every product, automatically', 
   await eng.products.update(ska.id, { name: 'ska eco' });
   assert.deepEqual(await eng.products.synonyms(ska.id), ['ska eco', 'ska']);
 });
+
+test('resets (operations and stock) never touch the dictionary nor the learning', async () => {
+  const { eng, store } = await shop();
+  const p = await eng.products.create({ name: 'dalle zz', purchasePrice: '3', salePrice: '5', qty: '10', cat: '0' });
+  await eng.products.setSynonyms(p.id, 'dalle zz - بلاطة - تيل');
+  await eng.products.voiceLearn([{ t: 'كبسة' }], p.id);
+  await eng.products.voiceStat({ kind: 'auto' });
+  const snap = async () => JSON.stringify({ syn: await eng.products.synonyms(p.id), learn: store.export().settings.find((r) => r.key === 'voice_dict')?.value ?? null, rows: await eng.products.search('', 100).then((r) => r.map((x) => x.sku)) });
+  const before = await snap(), stats = await eng.products.voiceStats();
+  assert.ok(JSON.parse(before).learn);                                                    // the learning really exists before the resets
+  await eng.admin.resetOperations();
+  assert.equal(await snap(), before);
+  await eng.admin.resetStock();
+  assert.equal(await snap(), before);                                                      // synonyms, learned words and codes are all still there
+  assert.deepEqual(await eng.products.voiceStats(), stats);                                // and so are the voice counters
+  const r = await eng.products.voice([{ t: 'بلاطة' }]);
+  assert.equal(r.items[0].product.id, p.id);
+});

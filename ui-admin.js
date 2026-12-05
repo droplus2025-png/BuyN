@@ -128,7 +128,7 @@ export async function renderAdmin(app) {
         <button class="btn" id="chCode" style="width:100%">تغيير كلمة مرور المالك</button>
         <div class="kv"><span>إصدار البرنامج</span><b>${APP_VERSION}</b></div>
         <button class="btn red" id="reset" style="margin-top:8px;width:100%">تصفير العمليات (للتجارب) — يُبقي المنتجات والمخزون</button>
-        <button class="btn red" id="resetStock" style="margin-top:8px;width:100%">تصفير المخزون — يحذف كل المنتجات لإعادة استيرادها من Excel</button></div>`;
+        <button class="btn red" id="resetStock" style="margin-top:8px;width:100%">تصفير المخزون — الكميات والأسعار إلى 0، ويبقى القاموس والتعلّم</button></div>`;
 
     if (app.sync) renderSyncCard(app, $('#syncCard'));
     accordion($('#b'), app);                                              // every block becomes a button (handlers stay: the blocks are only moved)
@@ -259,8 +259,8 @@ export async function renderAdmin(app) {
     $('#resetStock').onclick = async () => {
       let n = 0; try { n = (await eng.products.search('', 100000)).length; } catch { /* count only */ }
       openModal({ title: 'تصفير المخزون',
-        html: `<div class="err" style="margin-bottom:8px">سيُحذف ${n ? `<b>${n}</b> ` : ''}منتج بكل كمياتها وأسعارها، وتُحرَّر أرقام المنتجات. لا يمكن التراجع إلا بالنسخة الاحتياطية التي تُحفظ تلقائياً الآن.</div>
-          <div class="muted" style="font-size:.85rem">يتطلب عدم وجود فواتير (استعمل «تصفير العمليات» أولاً). بعده: المخزون ← لصق من Excel.</div>
+        html: `<div class="err" style="margin-bottom:8px">ستصبح كميات ${n ? `<b>${n}</b> ` : ''}منتج وأسعارها صفراً. تبقى الأسماء والأكواد والمرادفات وما تعلّمه البحث الصوتي. لا يمكن التراجع إلا بالنسخة الاحتياطية التي تُحفظ تلقائياً الآن.</div>
+          <div class="muted" style="font-size:.85rem">يتطلب عدم وجود فواتير (استعمل «تصفير العمليات» أولاً). بعده: المخزون ← لصق من Excel يملأ المنتجات الموجودة بأسعارها وكمياتها.</div>
           <div class="lbl">اكتب كلمة «تصفير» للتأكيد</div><input id="w" class="inp" autocomplete="off"><div class="err" id="err"></div>`,
         buttons: [{ label: 'إلغاء' }, { label: 'حفظ نسخة ثم تصفير', cls: 'red', onClick: async (close, m) => {
           if (m.querySelector('#w').value.trim() !== 'تصفير') { m.querySelector('#err').textContent = 'اكتب الكلمة كما هي'; return false; }
@@ -268,7 +268,7 @@ export async function renderAdmin(app) {
             const f = await makeFile(), a = document.createElement('a');                       // safety copy first
             a.href = URL.createObjectURL(f); a.download = `avant-reset-stock-${f.name}`; document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-            const r = await eng.admin.resetStock(); toast(`تم تصفير المخزون · حُذف ${r.products_removed} منتج`, false, 3500); draw();
+            const r = await eng.admin.resetStock(); toast(`تم تصفير المخزون · ${r.products_reset} منتج`, false, 3500); draw();
           } catch (e) { m.querySelector('#err').textContent = errText(e); return false; }
         } }],
         onOpen: (m) => m.querySelector('#w').focus() });

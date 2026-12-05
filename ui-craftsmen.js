@@ -1,5 +1,5 @@
 // Craftsmen list: search + add on the first row, one line per craftsman (name · trade · district · WhatsApp), details on tap (phone, edit, delete). Deleted ones: button at the bottom.
-import { mount, $, esc, header, toast, errText, openModal, confirmBox } from './ui-core.js';
+import { mount, $, esc, header, pcTitle, toast, errText, openModal, confirmBox } from './ui-core.js';
 
 export async function renderCraftsmen(app) {
   const eng = app.engine;
@@ -9,7 +9,7 @@ export async function renderCraftsmen(app) {
   const pc = document.body.classList.contains('pcmode');                                   // computer: right = title, search, buttons / left = the list
   const top = '<div class="cr-top"><input id="q" class="inp" placeholder="🔍 بحث" autocomplete="off" aria-label="بحث بالاسم أو الحرفة أو الحي أو الهاتف"><button class="btn gold" id="add">+ إضافة</button></div>';
   const del = '<button class="btn" id="toggleDel">🗑 الحرفيون المحذوفون</button>';
-  mount(pc ? `<div class="screen"><div class="body pcs"><div class="pcs-side"><div class="pcs-title">قائمة الحرفيين</div>${top}${del}</div>
+  mount(pc ? `<div class="screen"><div class="body pcs"><div class="pcs-side">${pcTitle('قائمة الحرفيين')}${top}${del}</div>
       <div class="pcs-main"><div id="list" class="cr-list"></div></div></div></div>`
     : `<div class="screen">${header('قائمة الحرفيين')}<div class="body col">${top}<div id="list" class="cr-list"></div>${del}</div></div>`);
   const back = $('#hdrBack'); if (back) back.onclick = () => app.go('home');

@@ -76,8 +76,16 @@ export const confirmBox = (title, text, yes = 'متابعة', no = 'رجوع') =
   buttons: [{ label: no, onClick: () => res(false) }, { label: yes, cls: 'gold', onClick: () => res(true) }],
 }));
 
-// header: back (right) | title (center) | logo (left)
+// computer: the title of a screen lives in the top bar (a gold plate hanging from it) so that the screen starts right under the bar
+export function setPcTitle(t) {
+  const el = document.getElementById('ptitle');
+  if (!el || !document.body.classList.contains('pcmode')) return false;
+  el.textContent = t || ''; el.classList.toggle('on', !!t); return true;
+}
+export const pcTitle = (t) => { setPcTitle(t); return ''; };      // for the two-pane screens that have no header() of their own
+// header: back (right) | title (center) | logo (left). On the computer the strip is hidden by CSS and its title goes to the top bar.
 export function header(title, backLabel = 'رجوع') {
+  setPcTitle(title);
   return `<div class="hdr"><button class="back" id="hdrBack">→ ${esc(backLabel)}</button><div class="title">${esc(title)}</div><img class="logo" src="logo.png" alt=""></div>`;
 }
 export const money = (cents) => {

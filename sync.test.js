@@ -237,6 +237,22 @@ test('reset on the main device: the secondary device wipes itself and follows th
   assert.equal(await B.disk.meta.outboxCount(), 0);
 });
 
+test('reset on the main device: the dictionary comes back from the main device and the voice counters of the secondary device survive its wipe', async () => {
+  const { A, B, a, p } = await shop();
+  const b = createEngine({ store: B.store, session: await B.auth.login('1234'), deviceId: 'B', now: B.now });
+  await a.products.setSynonyms(p.id, `${(await a.products.synonyms(p.id))[0]} - كلمة`);
+  await a.products.voiceLearn([{ t: 'تعلم' }], p.id);
+  await A.sync.syncNow(); await B.sync.syncNow();
+  await b.products.voiceStat({ kind: 'auto' });                                   // counters of B (never sent to the other device)
+  const stats = JSON.stringify(await b.products.voiceStats());
+  await a.admin.resetOperations();
+  await new Promise((r) => setTimeout(r, 10));
+  await A.sync.syncNow(); await B.sync.syncNow();
+  assert.equal(JSON.stringify(await b.products.voiceStats()), stats);             // B was wiped and re-downloaded, yet its own counters are still there
+  assert.deepEqual(await b.products.synonyms(p.id), await a.products.synonyms(p.id));
+  assert.ok(B.store.export().settings.find((r) => r.key === 'voice_dict'));       // learned words follow the main device
+});
+
 test('restoring a backup on the main device is followed by the secondary device too', async () => {
   const { A, B, a } = await shop();
   const file = await a.admin.backup();

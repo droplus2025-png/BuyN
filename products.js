@@ -408,7 +408,7 @@ export function productsApi(ctx) {
       ctx.access.require('manage_stock');
       return store.transaction(async (tx) => {
         const seenNames = new Set(), seenSkus = new Set();
-        const report = { created: 0, skipped: [] };
+        const report = { created: 0, filled: 0, skipped: [] };
         for (const r of rows) {
           const name = String(r.name ?? '').trim();
           if (!name) continue;
@@ -416,7 +416,14 @@ export function productsApi(ctx) {
           if (sku && !CODE_RE.test(sku)) { report.skipped.push({ name, reason: 'bad_code' }); continue; }
           if (seenNames.has(nameKey(name)) || (sku && seenSkus.has(sku))) { report.skipped.push({ name, reason: 'duplicate_in_file' }); continue; }
           seenNames.add(nameKey(name)); if (sku) seenSkus.add(sku);
-          if ((await tx.find('products', p => !p.deleted_at && nameKey(p.name) === nameKey(name)))[0]) { report.skipped.push({ name, reason: 'exists' }); continue; }
+          const same = (await tx.find('products', p => !p.deleted_at && nameKey(p.name) === nameKey(name)))[0];
+          if (same) {                                                  // a product at 0 / 0 / 0 (not in the shop yet, or after a stock reset) is FILLED: its code and its synonyms stay
+            const cost = parsePrice(r.purchasePrice ?? 0, 'purchase price'), sale = parseSalePrice(r.salePrice ?? 0, 'sale price'), q = parseQty(r.qty ?? 0, 'qty');
+            if (!isEmpty(same) || (!cost && !sale && !q)) { report.skipped.push({ name, reason: 'exists' }); continue; }
+            await tx.update('products', same.id, { purchase_price: cost, sale_price: sale, updated_at: ctx.now().toISOString() });
+            if (q > 0) await applyMovement(ctx, tx, { product_id: same.id, reason: 'import', qty_delta: q, unit_cost: cost });
+            report.filled++; continue;
+          }
           if (sku && (await tx.find('products', p => p.sku === sku))[0]) { report.skipped.push({ name, reason: 'sku_taken' }); continue; }
           const cat = String(r.cat ?? '0');
           if (!sku && !/^[0-9]$/.test(cat)) { report.skipped.push({ name, reason: 'bad_category' }); continue; }
@@ -431,7 +438,7 @@ export function productsApi(ctx) {
           if (q > 0) await applyMovement(ctx, tx, { product_id: p.id, reason: 'import', qty_delta: q, unit_cost: cost });
           report.created++;
         }
-        await audit(ctx, tx, 'import', 'products', null, null, { created: report.created, skipped: report.skipped.length });
+        await audit(ctx, tx, 'import', 'products', null, null, { created: report.created, filled: report.filled, skipped: report.skipped.length });
         return report;
       });
     },
