@@ -1,3 +1,5 @@
+import { listStores } from './stores.js';
+import { createSecondStore } from './ui-stores.js';
 // Administration (owner only): live store value, store settings, employees & permissions, reset.
 import { mount, $, esc, header, toast, errText, openModal, confirmBox, money, qtyStr } from './ui-core.js';
 import { APP_VERSION } from './version.js';
@@ -65,6 +67,8 @@ export async function renderAdmin(app) {
         <div class="kv"><span>ديون الزبناء</span><b>${money(v.customer_debts)}</b></div>
         <div class="kv"><span>مستحقات الموردين</span><b>−${money(v.supplier_dues)}</b></div>
         <div class="kv" style="font-size:1.2rem"><span>القيمة الإجمالية</span><b style="color:var(--gold)">${money(v.store_value)}</b></div></div>
+
+      ${listStores().length < 2 ? '<button class="btn" id="addStore" style="width:100%">➕ إضافة متجر ثان على هذا الجهاز</button>' : ''}
 
       <div class="card"><div class="grp" style="margin-top:0">إعدادات المحل</div>
         ${[['store_name', 'اسم المحل'], ['store_phone', 'هاتف المحل'], ['store_address', 'العنوان'], ['thanks_text', 'عبارة الشكر'], ['currency', 'العملة (مثل DH)'], ['quick_sale_profit_pct', 'نسبة الربح في البيع السريع %']]
@@ -153,11 +157,13 @@ export async function renderAdmin(app) {
     $('#tplSave').onclick = async () => { try { await eng.settings.set('invoice_template', readTpl()); await app.refreshCfg(); toast('تم حفظ شكل الفاتورة'); } catch (e) { toast(errText(e), true); } };
     $('#tplReset').onclick = async () => { await eng.settings.set('invoice_template', DEFAULT_SETTINGS.invoice_template); await app.refreshCfg(); toast('عادت الفاتورة للشكل الافتراضي'); draw(); };
 
+    $('#addStore')?.addEventListener('click', createSecondStore);
+
     // ---- backup / restore
     const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
     async function makeFile() {
       const file = await eng.admin.backup();
-      return new File([JSON.stringify(file)], `pos-backup-${stamp()}.json`, { type: 'application/json' });
+      return new File([JSON.stringify(file)], `pos-backup-${String(app.cfg.store_name).replace(/[\\/:*?"<>|\s]+/g, '_')}-${stamp()}.json`, { type: 'application/json' });
     }
     $('#export').onclick = async () => {
       try {
@@ -188,6 +194,7 @@ export async function renderAdmin(app) {
         html: `<div class="kv"><span>تاريخ النسخة</span><b>${v.exported_at ? new Date(v.exported_at).toLocaleString('ar-MA-u-nu-latn') : '—'}</b></div>
           <div class="kv"><span>المنتجات</span><b>${v.counts.products}</b></div><div class="kv"><span>الفواتير</span><b>${v.counts.invoices}</b></div>
           <div class="kv"><span>الزبناء / الموردون</span><b>${v.counts.customers} / ${v.counts.suppliers}</b></div>
+          ${file.state.app_users.some((u) => u.role === 'owner' && app.store.export().app_users.some((o) => o.id === u.id)) ? '' : '<div class="err">⚠ هذه النسخة ليست من المتجر المفتوح الآن. تأكد أنك لا تستعيد بيانات متجر فوق متجر آخر.</div>'}
           <div class="err">⚠ سيُستبدل كل ما في هذا الجهاز بمحتوى هذه النسخة، وستدخل بكلمات مرورها.</div>`,
         buttons: [{ label: 'إلغاء' }, { label: 'استعادة', cls: 'gold', onClick: async () => {
           try { await eng.admin.restoreBackup(file); toast('تمت الاستعادة، سيُعاد تشغيل البرنامج'); setTimeout(() => location.reload(), 900); }

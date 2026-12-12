@@ -1,14 +1,20 @@
 import { mount, $, toast, errText, openModal } from './ui-core.js';
+import { listStores } from './stores.js';
+import { storeBar, bindStoreBar, createSecondStore } from './ui-stores.js';
 
 export function renderLogin(app) {
   mount(`<div class="screen"><div class="center">
     <img src="logo.png" alt="">
+    ${storeBar()}
     <div class="lbl">كلمة المرور</div>
     <input id="code" class="inp secret" type="text" autocomplete="off" inputmode="text" style="text-align:center;max-width:300px" autofocus>
     <div class="err" id="err"></div>
     <button class="btn gold big" id="go" style="min-width:200px">دخول</button>
     ${app.sync?.configured && !app.sync.role ? '<button class="btn" id="linkDev" style="min-width:200px">ربط بجهاز رئيسي</button>' : ''}
+    ${app.sync?.role === 'secondary' && listStores().length < 2 ? '<button class="btn" id="addStore" style="min-width:200px">إضافة متجر ثان</button>' : ''}
   </div></div>`);
+  bindStoreBar();
+  $('#addStore')?.addEventListener('click', createSecondStore);
   $('#linkDev')?.addEventListener('click', () => app.go('linkdevice'));
   const submit = async () => {
     try { await app.startSession(await app.auth.login($('#code').value)); }
@@ -40,6 +46,7 @@ export function openChangeCode(app) {
 export function renderSetup(app, { replace = false } = {}) {
   mount(`<div class="screen"><div class="center">
     <img src="logo.png" alt=""><h2 style="margin:0;color:var(--gold)">${replace ? 'كلمة مرور المالك' : 'الإعداد الأول'}</h2>
+    ${storeBar()}
     <div class="muted">${replace ? 'اختر كلمة مرور المالك الآن، ولن يدخل البرنامج أحد بدونها' : 'أنشئ كلمة مرور المالك'} (4 أحرف على الأقل). احتفظ بها: لا توجد طريقة لاسترجاعها.</div>
     ${replace ? '' : '<input id="name" class="inp" placeholder="اسمك" style="max-width:300px">'}
     <input id="c1" class="inp secret" type="text" placeholder="كلمة المرور" style="max-width:300px">
@@ -48,6 +55,7 @@ export function renderSetup(app, { replace = false } = {}) {
     <button class="btn gold big" id="go" style="min-width:200px">${replace ? 'حفظ' : 'إنشاء'}</button>
     ${!replace && app.sync?.configured && !app.sync.role ? '<button class="btn" id="linkDev" style="min-width:200px">هذا جهاز ثانوي: ربط بجهاز رئيسي</button>' : ''}
   </div></div>`);
+  bindStoreBar();
   $('#linkDev')?.addEventListener('click', () => app.go('linkdevice'));
   $('#go').onclick = async () => {
     if ($('#c1').value !== $('#c2').value) { $('#err').textContent = 'كلمتا المرور غير متطابقتين'; return; }

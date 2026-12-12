@@ -4,7 +4,7 @@ import { makeLinkCode } from './sync.js';
 
 const WHY = { badcode: 'رمز الربط غير صحيح', revoked: 'تم فصل هذا الجهاز', network: 'لا يوجد اتصال بالإنترنت', taken: 'هذا الرمز مستعمل من جهاز رئيسي آخر',
   main_only: 'هذه العملية من الجهاز الرئيسي فقط', is_main: 'هذا الجهاز هو الرئيسي', weak: 'الرمز قصير', server: 'تعذّر الاتصال بالخادم' };
-const why = (e) => WHY[e?.kind] || e?.message || 'حدث خطأ';
+const why = (e) => (e?.kind === 'other_store' ? 'هذا الرمز يخص المتجر الآخر على هذا الجهاز' : WHY[e?.kind]) || e?.message || 'حدث خطأ';
 export const NOTICE_KEY = 'buyn_notice';
 const STATE = { off: 'غير مفعّلة', idle: 'متزامن ✓', syncing: 'جاري المزامنة…', offline: 'بدون اتصال (ستُرسل العمليات عند عودته)', badcode: 'رمز غير صحيح', error: 'خطأ' };
 
@@ -14,13 +14,13 @@ export function renderLinkDevice(app) {
   const has = d.invoices.length + d.products.length + d.customers.length + d.suppliers.length;
   mount(`<div class="screen"><div class="center">
     <img src="logo.png" alt=""><h2 style="margin:0;color:var(--gold)">ربط هذا الجهاز بالجهاز الرئيسي</h2>
-    <div class="err" style="max-width:340px">⚠ سيتم مسح كل ما في هذا الجهاز (المنتجات، المخزون، الفواتير، الصندوق، الديون، الحسابات) واعتماد بيانات الجهاز الرئيسي بدلاً منها.</div>
+    <div class="err" style="max-width:340px">⚠ سيتم مسح كل بيانات المتجر المفتوح الآن على هذا الجهاز (المنتجات، المخزون، الفواتير، الصندوق، الديون، الحسابات) واعتماد بيانات الجهاز الرئيسي بدلاً منها.</div>
     <div class="muted">أدخل رمز الربط الظاهر في الجهاز الرئيسي (الإدارة ← المزامنة)</div>
     <input id="code" class="inp" dir="ltr" placeholder="XXXX-XXXX-XXXX" autocomplete="off" style="text-align:center;max-width:300px">
     <div class="err" id="err"></div>
     <button class="btn gold big" id="go" style="min-width:200px">ربط ومسح بيانات هذا الجهاز</button>
     <button class="btn" id="back" style="min-width:200px">رجوع</button></div></div>`);
-  $('#back').onclick = () => app.go('login');
+  $('#back').onclick = async () => app.go((await app.auth.hasOwner()) ? 'login' : 'setup');
   $('#go').onclick = async () => {
     const code = $('#code').value;
     if (!code.trim()) { $('#err').textContent = 'أدخل رمز الربط'; return; }

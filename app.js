@@ -6,6 +6,7 @@ import { SUPABASE } from './sync-config.js';
 import { renderLinkDevice, renderAdopting, NOTICE_KEY } from './ui-sync.js';
 import { APP_VERSION } from './version.js';
 import './viewport.js';
+import { STORE_ID, dbName, listStores, recoverStores, rememberName } from './stores.js';
 import './inputs.js';
 import { toast } from './ui-core.js';
 import { renderLogin, renderSetup } from './ui-login.js';
@@ -50,15 +51,17 @@ app.startSession = async (session) => {
   await app.engine.settings.init();
   await app.engine.products.seedDictionary().catch(() => {});                      // a new shop gets the products of the dictionary (owner only, once per dictionary version)
   app.cfg = await app.engine.settings.get();
+  rememberName(app.cfg.store_name);
   app.go('home');
 };
-app.refreshCfg = async () => { app.cfg = await app.engine.settings.get(); };
+app.refreshCfg = async () => { app.cfg = await app.engine.settings.get(); rememberName(app.cfg.store_name); };
 app.logout = () => {
   app.session = null; app.engine = null; app.cfg = null;
   document.body.classList.remove('pcmode'); document.getElementById('app').innerHTML = '';          // the computer shell is rebuilt for the next account
   app.go('login');
   // Exit = end the session, then close the app. The session is cleared FIRST: if the platform refuses to close the window
   // (a browser tab, iOS), the login screen that stays protects the data exactly as before.
+  if (listStores().length > 1) return;          // two shops: stay on the screen where the shop is chosen
   try { window.close(); } catch { /* closing not allowed here */ }
 };
 
@@ -74,8 +77,9 @@ function applyUpdate() { toast('تم تحديث البرنامج'); setTimeout((
 
 const TEST_CODE = 'buyN-open';          // code used by the test versions (no sign-in): never accepted as a real password
 async function boot() {
-  const persist = await openPersist('buyn-db');
+  const persist = await openPersist(dbName());
   const state = await persist.load();
+  await recoverStores();
   app.persist = persist;
   // every write goes to disk first; on the MAIN device, clearing tables or restoring a backup also tells the sync to replace the server copy
   const persistAndNote = async (changes, opts) => {

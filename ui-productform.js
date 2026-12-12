@@ -4,10 +4,11 @@
 // so the first key pressed replaces it. A product that already exists is never created twice: the quantity is added.
 import { esc, toast, openModal, errText, price4 } from './ui-core.js';
 import { catOf } from './products.js';
+import { scoped } from './stores.js';
 
 const ls = {
-  get: (k, d = '') => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
-  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode: suggestions just restart */ } },
+  get: (k, d = '') => { try { return localStorage.getItem(scoped(k)) ?? d; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem(scoped(k), v); } catch { /* private mode: suggestions just restart */ } },
 };
 const num = (t) => Number(String(t ?? '').replace(',', '.'));
 export const CODE_OK = /^[0-9][1-9][0-9]*$/;

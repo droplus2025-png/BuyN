@@ -9,6 +9,7 @@
 //   * when the main device resets or restores its data, every secondary wipes itself and downloads the main data again.
 //   * only the main device can disconnect a device, reset the shop or dissolve the link.
 import { isLocalOnly } from './local-keys.js';
+import { scoped, codeUsedByOtherStore } from './stores.js';
 class SyncError extends Error {
   constructor(kind, message) { super(message); this.kind = kind; }   // network | badcode | revoked | epoch | taken | main_only | server
 }
@@ -43,7 +44,7 @@ export function supabaseTransport({ url, key, fetchFn = (...a) => fetch(...a) })
 }
 
 // ---------------------------------------------------------------- the link code lives on THIS device only
-const LINK_KEY = 'buyn_link_code';
+const LINK_KEY = scoped('buyn_link_code');
 const linkCode = {
   get: () => { try { return localStorage.getItem(LINK_KEY) || ''; } catch { return ''; } },
   set: (c) => localStorage.setItem(LINK_KEY, String(c).trim()),
@@ -235,6 +236,7 @@ export function createSync({ store, meta, transport, deviceId, codeStore = linkC
     async linkMain(code) {
       code = normCode(code);
       if (await meta.get('linked', false)) throw new SyncError('server', 'ALREADY_LINKED');
+      if (codeUsedByOtherStore(code)) throw new SyncError('other_store', 'OTHER_STORE_CODE');
       const r = await needT().create(code, deviceId, deviceName);
       codeStore.set(code);
       await meta.set('linked', true); await meta.set('role', 'main'); await meta.set('epoch', r.epoch); await meta.set('cursor', 0); await meta.set('epoch_dirty', false);
@@ -247,6 +249,7 @@ export function createSync({ store, meta, transport, deviceId, codeStore = linkC
     async linkSecondary(code) {
       code = normCode(code);
       if (await meta.get('linked', false)) throw new SyncError('server', 'ALREADY_LINKED');
+      if (codeUsedByOtherStore(code)) throw new SyncError('other_store', 'OTHER_STORE_CODE');
       const j = await needT().join(code, deviceId, deviceName);
       codeStore.set(code);
       await meta.set('linked', true); await meta.set('role', 'secondary'); await meta.set('epoch', j.epoch);

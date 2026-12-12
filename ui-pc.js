@@ -1,3 +1,4 @@
+import { scoped } from './stores.js';
 // PC screen (touch all-in-one, no keyboard): the HOME screen is the sale screen.
 //   top bar : logo + shop name (right) · 123⇄abc · system keyboard · notice · date (left)
 //   right   : fixed menu · centre : display + 3 modes + keypad · left : panel that follows the mode
@@ -45,7 +46,7 @@ function evalCalc(src) { return evaluateArithmetic(src); }
 export async function renderPc(app) {
   const eng = app.engine, cur = String(app.cfg?.currency || '').toLowerCase();
   const work = ensureShell(app, 'home');
-  const S = (app.pc ||= { mode: localStorage.getItem('buyn_mode') || 'calc', expr: '', lines: [], cart: [], query: '', kb: 'num' });
+  const S = (app.pc ||= { mode: localStorage.getItem(scoped('buyn_mode')) || 'calc', expr: '', lines: [], cart: [], query: '', kb: 'num' });
   let { mode, expr, lines, cart, query, kb } = S, rows = [], typing = false, busy = false, pending = 0, voiceHeard = [], voiceQty = 1, voiceT0 = 0, voiceFromUndo = false;
   const vq = [];   // open microphone: phrases the program was NOT sure about, waiting for the seller
   const stat = (kind, extra = {}) => eng.products.voiceStat({ lang: app.cfg?.voice_lang || 'ar-MA', kind, ...extra }).catch(() => {});   // counters never slow or break a sale
@@ -117,7 +118,7 @@ export async function renderPc(app) {
   const refreshPending = () => eng.reports.pendingQuickSales().then((r) => { pending = r.count; applyHint(); }).catch(() => {});
   $('#note').onclick = () => { if ($('#note').classList.contains('link')) app.go('invoices', { filter: 'pending' }); };
   function paint() {
-    Object.assign(S, { mode, expr, lines, cart, query, kb }); try { localStorage.setItem('buyn_mode', mode); } catch { /* private mode */ }
+    Object.assign(S, { mode, expr, lines, cart, query, kb }); try { localStorage.setItem(scoped('buyn_mode'), mode); } catch { /* private mode */ }
     if (!typing) disp.value = text() || '0';
     disp.classList.toggle('empty', !text());
     document.querySelectorAll('.modes button[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
