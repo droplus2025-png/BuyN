@@ -57,3 +57,15 @@ export const fmtPrice = (p4) => {
   const s = `${Math.floor(p4 / 10000)}.${String(p4 % 10000).padStart(4, '0')}`.replace(/0+$/, '').replace(/\.$/, '');
   return s;
 };
+
+// A quick-sale line holds an AMOUNT (5 dh of nails at 15 dh/kg): quantity = amount / price (3 decimals).
+// The amount stays EXACT: when rounding would change it, the unit price absorbs the difference (10 dh -> 0.667 x 14.9925).
+export function byAmount(amount, salePrice) {
+  const a = parsePrice(amount), p = parsePrice(salePrice);
+  if (!(a > 0) || !(p > 0)) return null;
+  const qty = Math.round((a * 1000) / p), cents = Number(lineCents(1000, a));
+  if (!qty) return null;
+  const exact = Number(lineCents(qty, p)) === cents;
+  const price = exact ? p : Math.round((cents * 100000) / qty);
+  return Number(lineCents(qty, price)) === cents ? { qty: qty / 1000, price: price / 10000, exact } : null;
+}

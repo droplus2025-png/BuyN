@@ -1,3 +1,4 @@
+import { byAmount } from './money.js';
 // Invoices archive: search, filters, detail, WhatsApp, and product details for quick sales.
 import { mount, $, esc, header, toast, errText, openModal, confirmBox, money, price4, qtyStr, TYPE_AR, fmtWhen, fmtTime, priceShort, partySuggest, showStrip } from './ui-core.js';
 import { bindMic, voiceSupported } from './voice-ui.js';
@@ -145,7 +146,15 @@ export async function renderInvoices(app, params = {}) {
       if (sel >= 0 && lines[sel]?.kind === 'ph') {                    // replaces the selected calculator line, keeps its quantity and its invoice price
         const ph = lines[sel];
         lines[sel] = { kind: 'product', id: p.id, name: p.name, sku: p.sku, qty: ph.qty, price: ph.price };
-        sel = nextPh(sel + 1); draw();
+        const line = lines[sel];
+        // the amount typed alone (Q=1) is divided by the product's price; without the price right only an exact result is used
+        const r = Number(ph.qty) === 1 ? byAmount(ph.price, price4(p.sale_price)) : null;
+        sel = nextPh(sel + 1);
+        if (r && r.qty !== 1 && (canPrice || r.exact)) {
+          line.qty = String(r.qty); line.price = String(r.price);
+          showStrip({ ms: 4500, html: `⚖ ${esc(ph.price)} ÷ ${esc(price4(p.sale_price))} = <b>${r.qty}</b> ${esc(p.name)}`, actions: [{ label: `قطعة واحدة بـ ${esc(ph.price)}`, cls: 'gold', onClick: () => { line.qty = ph.qty; line.price = ph.price; draw(); } }] });
+        }
+        draw();
         if (document.activeElement === ps) ps.select(); else if (query) { query = ''; ps.value = ''; loadStock(); }
         return;
       }
@@ -210,7 +219,7 @@ export async function renderInvoices(app, params = {}) {
         <button class="x">✖</button></div>`).join('') : '<div class="muted s-none" style="direction:rtl">أضف المنتجات المباعة فعلاً بأسعارها الحقيقية، ويجب أن يساوي مجموعها المبلغ المدفوع تماماً</div>';
       dl.querySelectorAll('.sline').forEach((row) => {
         const l = lines[Number(row.dataset.k)], pi = row.querySelector('.p'), ni = row.querySelector('.n');
-        if (l.kind === 'ph') row.querySelector('.nm').addEventListener('click', () => { sel = Number(row.dataset.k); draw(); });   // tap a calculator line to choose which one the next product fills
+        if (l.kind === 'ph') row.querySelector('.nm').addEventListener('click', () => { sel = Number(row.dataset.k); draw(); const m = $('#pmic'); if (m && !m.classList.contains('on')) m.click(); });   // tap a calculator line to choose which one the next product fills
         [pi, ni].forEach((i) => i.addEventListener('focus', () => i.select()));
         pi.addEventListener('input', () => { l.price = pi.value; schedule(); });
         ni.addEventListener('input', () => { l.qty = ni.value; schedule(); });
