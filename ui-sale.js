@@ -1,3 +1,6 @@
+import { parseCommand, runCommand } from './voice-cmd.js';
+import { spokenQty } from './voice-match.js';
+import { signal } from './voice-ui.js';
 // Sale screen (v1.2) -- the layout of the three reference sketches, built for speed.
 //   QUICK mode  : [customer name | phone] / keypad 4x3 / [pay | total] / [external | search] / stock list
 //   NORMAL mode : [customer name | phone] / [external | search] / cart / [pay | total] / stock list
@@ -172,11 +175,14 @@ export async function renderSale(app) {   // "بيع بالفاتورة": the no
     if (!isNormal()) { normal = true; draw(); }
   });
 
+  const history = [];
   function addProduct(p, q = 1) {
     if (!p) return;
     const ex = cart.find((l) => l.kind === 'product' && l.productId === p.id);
+    history.push({ line: ex || null, prev: ex ? ex.qty : null });
     if (ex) ex.qty = String(Math.round((safe(() => M.parseQty(ex.qty || 0) / 1000, 0) + Number(q)) * 1000) / 1000);
     else cart.push({ kind: 'product', productId: p.id, sku: p.sku, name: p.name, qty: String(q), price: price4(p.sale_price) });
+    history.at(-1).line ||= cart.at(-1);
     normal = true; draw();
     cartEl.scrollTop = cartEl.scrollHeight;                           // the newest line is always visible
     if (document.activeElement === qIn) qIn.select();                 // search stays open: type the next product (typing replaces the text)
@@ -193,12 +199,14 @@ export async function renderSale(app) {   // "بيع بالفاتورة": the no
   async function onVoice(alts, t0 = performance.now()) {
     const heard = (alts[0]?.t || '').trim(), digits = heard.replace(/[\s٠-٩]/g, (c) => (c === ' ' ? '' : String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))));
     if (/^\d+$/.test(digits)) { qIn.value = digits; query = digits; return loadRows(); }                       // a spoken code
+    const c = parseCommand(heard, spokenQty);
+    if (c) { const done = runCommand(c, cart, history); signal(!!done); if (done) { normal = true; draw(); } return toast(done || 'لا يوجد سطر', !done, 1800); }
     let r; try { r = await eng.products.voice(alts, window.matchMedia('(min-width: 900px)').matches ? 8 : 6); } catch { r = { items: [] }; }
-    if (!r.items.length) { stat('none'); return toast(`لا نتيجة لـ «${heard}»`, true, 2200); }
+    if (!r.items.length) { stat('none'); signal(false); return toast(`لا نتيجة لـ «${heard}»`, true, 2200); }
     const item = { rows: r.items.map((x) => x.product), alts: r.alts, qty: Number(r.qty) || 1, t0 };
     if (r.confident) {
       const p = item.rows[0], had = cart.find((l) => l.kind === 'product' && l.productId === p.id), prevQty = had?.qty;
-      addProduct(p, item.qty); stat('auto', { ms: performance.now() - t0 });
+      addProduct(p, item.qty); signal(true); stat('auto', { ms: performance.now() - t0 });
       showStrip({ ms: 4500, html: `🎤 أُضيف: ${item.qty > 1 ? `${esc(item.qty)} × ` : ''}<b>${esc(p.name)}</b>`, actions: [{ label: '↩ تراجع', cls: 'gold', onClick: () => {
         if (had) had.qty = prevQty; else cart.splice(cart.findIndex((l) => l.kind === 'product' && l.productId === p.id), 1);
         stat('undo'); normal = true; draw(); vq.unshift({ ...item, undo: true }); showPending();                    // wrong one: pick the right one from the guesses

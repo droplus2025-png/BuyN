@@ -1,3 +1,7 @@
+import { parseCommand, runCommand } from './voice-cmd.js';
+import { spokenQty } from './voice-match.js';
+import { signal } from './voice-ui.js';
+import { switchHtml, bindSwitch } from './ui-stores.js';
 import { scoped } from './stores.js';
 // PC screen (touch all-in-one, no keyboard): the HOME screen is the sale screen.
 //   top bar : logo + shop name (right) · 123⇄abc · system keyboard · notice · date (left)
@@ -35,6 +39,9 @@ export function ensureShell(app, active) {
     document.querySelectorAll('.pc-menu button').forEach((b) => b.addEventListener('click', () => (b.dataset.id === 'home' ? app.go('home') : b.dataset.id === 'logout' ? app.logout() : app.go(...GO[b.dataset.id]))));
   }
   $('.brand b').textContent = app.cfg?.store_name || '';
+  document.querySelector('.pc-top [data-switch]')?.remove();
+  document.querySelector('.pc-top .date').insertAdjacentHTML('beforebegin', switchHtml(app));
+  bindSwitch();
   document.querySelectorAll('.pc-menu button').forEach((b) => b.classList.toggle('on', b.dataset.id === active));
   document.querySelectorAll('.salebtn').forEach((b) => { b.style.visibility = active === 'home' ? 'visible' : 'hidden'; });
   if (active !== 'home') { $('#note').textContent = ''; $('#note').className = 'note'; }
@@ -163,7 +170,9 @@ export async function renderPc(app) {
       stat(voiceFromUndo ? 'pickU' : 'pick', { rank: rows.findIndex((r) => r.id === p.id) + 1, ms: performance.now() - voiceT0 }); voiceHeard = [];
     }
     const ex = cart.find((l) => l.productId === p.id);
+    const history = (S.history ||= []); history.push({ line: ex, prev: ex ? ex.qty : null });
     if (ex) ex.qty = String(Math.round(((Number(ex.qty) || 0) + Number(q)) * 1000) / 1000); else cart.push({ kind: 'product', productId: p.id, sku: p.sku, name: p.name, qty: String(q), price: price4(p.sale_price) });
+    history.at(-1).line ||= cart.at(-1);
     query = ''; rows = []; paint();
     if (next && vq.length) showPending();                                       // the next waiting phrase
   }
@@ -189,6 +198,8 @@ export async function renderPc(app) {
     if (mode !== 'inv') return;
     const heard = (alts[0]?.t || '').trim();
     const hd = heard.replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)); if (/^\d+$/.test(hd)) { query = hd; voiceHeard = []; paint(); return load(); }
+    const c = parseCommand(heard, spokenQty);
+    if (c) { const done = runCommand(c, cart, (S.history ||= [])); signal(!!done); if (done) paint(); return toast(done || 'لا يوجد سطر', !done, 1800); }
     let r; try { r = await eng.products.voice(alts, 8); } catch { r = { items: [] }; }
     if (!r.items.length) { stat('none'); return toast(`لا نتيجة لـ «${heard}»`, true, 2200); }
     const item = { rows: r.items.map((x) => x.product), alts: r.alts, qty: Number(r.qty) || 1, t0, query: r.alts[0]?.t || heard };

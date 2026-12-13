@@ -1,3 +1,4 @@
+import { joinNumbers, numberOf } from './voice-cmd.js';
 // Voice search: what the browser heard (Arabic OR Latin spelling, several guesses) -> the nearest products of the stock.
 // The dictionary IS the stock: every name is reduced to a consonant skeleton shared by Arabic and Latin spelling
 // (فيس, بيس, هيس, فيكس and "Vis" all become close skeletons), then compared with a forgiving distance.
@@ -79,7 +80,8 @@ function cleanRest(rest) {
   while (w.length > 1 && (FILLERS.has(normText(w[0])) || UNITS[normText(w[0])])) w.shift();
   return w.join(' ');
 }
-export function parseSpoken(text) {
+export function parseSpoken(spoken) { return parseWords(joinNumbers(spoken)); }
+function parseWords(text) {
   const t = String(text ?? '').replace(/[٠-٩]/g, (c) => ARDIGITS.indexOf(c)).replace(/(\d)[,،٫](\d)/g, '$1.$2').trim();
   const m = t.match(/^(\d+(?:\.\d{1,3})?)(?:\s+|$)(.*)$/s);
   let qty = null, rest = t;
@@ -188,3 +190,20 @@ export function splitSynonyms(input, { max = 40 } = {}) {
   }
   return out.slice(0, max);
 }
+
+// a phrase that is ONLY a quantity ("خمسة", "12", "2,5 كيلو", "نص"), else null
+export function spokenQty(text) {
+  const t = String(text ?? '').replace(/[٠-٩]/g, (c) => ARDIGITS.indexOf(c)).replace(/(\d)[,،٫](\d)/g, '$1.$2');
+  const w = t.trim().split(/\s+/).filter((x) => x && !UNITS[normText(x)]);
+  if (w.length > 1) return numberOf(w.join(' '));
+  if (w.length !== 1) return null;
+  if (/^\d+(\.\d{1,3})?$/.test(w[0])) return Number(w[0]) > 0 && Number(w[0]) <= 9999 ? w[0] : null;
+  const k = normText(w[0]), v = WORDS[k] ?? NUMW[k] ?? FRACTION[k];
+  return v ? String(v) : null;
+}
+
+// Arabic letters -> an approximate Latin spelling (Maghreb style). Only a proposal: the user corrects it.
+const LATIN = { ا: 'a', أ: 'a', إ: 'i', آ: 'a', ب: 'b', ت: 't', ث: 't', ج: 'j', ح: 'h', خ: 'kh', د: 'd', ذ: 'd', ر: 'r', ز: 'z', س: 's', ش: 'ch', ص: 's', ض: 'd', ط: 't', ظ: 'd', ع: 'a', غ: 'gh', ف: 'f', ق: 'q', ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: 'h', ة: 'a', و: 'o', ي: 'i', ى: 'a', ء: '', ئ: 'i', ؤ: 'o', پ: 'p', ڤ: 'v', گ: 'g' };
+export const toLatin = (text) => String(text ?? '').replace(/[٠-٩]/g, (c) => ARDIGITS.indexOf(c)).replace(/[\u064B-\u065F\u0640]/g, '')
+  .replace(/[\u0600-\u06FF]/g, (c) => LATIN[c] ?? '').replace(/\s+/g, ' ').trim();
+export const hasArabic = (s) => /[\u0600-\u06FF]/.test(String(s ?? ''));

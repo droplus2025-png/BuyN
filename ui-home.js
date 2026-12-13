@@ -1,3 +1,4 @@
+import { switchHtml, bindSwitch } from './ui-stores.js';
 import { mount, $, esc, header, openModal } from './ui-core.js';
 import { openChangeCode } from './ui-login.js';
 
@@ -27,7 +28,7 @@ export function renderHome(app) {
     return `<button class="tile ${id === 'admin' || id === 'settings' ? 'admin' : ''}" data-id="${id}" ${off ? 'disabled' : ''}><div class="ico">${ico}</div><div><div class="t1">${ar}</div><div class="t2">${en}</div></div></button>`;
   };
   mount(`<div class="screen">
-    <div class="homehead"><img src="logo.png" alt=""><div><div class="name">${esc(app.cfg.store_name)}</div><div class="date">${esc(d)} <span class="yr">${year}</span></div></div><button class="btn homeout" id="out">خروج</button></div>
+    <div class="homehead"><img src="logo.png" alt=""><div><div class="name">${esc(app.cfg.store_name)}</div><div class="date">${esc(d)} <span class="yr">${year}</span></div></div><button class="btn homeout" id="out">خروج</button></div><div class="muted" id="otherStore" style="text-align:center">${esc(app.otherText?.() || '')}</div><div style="text-align:center">${switchHtml(app)}</div>
     <div class="body">
       <div class="toprow">
         <button class="tile sell" data-id="sell" ${!p.sell && !owner ? 'disabled' : ''}><div class="ico">🛒</div><div><div class="t1">بيع بالفاتورة</div><div class="t2">اختيار المنتجات من المخزون</div></div></button>
@@ -44,6 +45,7 @@ export function renderHome(app) {
     if (id === 'invoices') return app.go('invoices', { filter: app.pendingCount > 0 ? 'pending' : 'all' });   // go straight to what must be completed
     if (LIVE[id]) app.go(...LIVE[id]); else app.go('soon', { title: [...TILES, INVOICES, ADMIN].find((t) => t[0] === id)?.[1] || 'قريباً' });
   }));
+  bindSwitch();
   $('#out').onclick = () => app.logout();
   // one tile for both returns: ask which one (only the allowed ones are offered; a single one opens at once)
   function chooseReturn() {

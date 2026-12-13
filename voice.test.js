@@ -187,3 +187,10 @@ test('voice: a new spelling close to a remembered correction still leads to the 
   assert.equal(r.confident, true);
   assert.notEqual(top('بيس', learned).items[0].product.name, 'Vis');  // a different sound is NOT captured by the memory
 });
+
+test('purchase: quantity-only phrases and Latin names', async () => {
+  const { spokenQty, toLatin, hasArabic } = await import('./voice-match.js');
+  assert.equal(spokenQty('خمسة'), '5'); assert.equal(spokenQty('عشرين'), '20'); assert.equal(spokenQty('٢,٥ كيلو'), '2.5');
+  assert.equal(spokenQty('سيما'), null); assert.equal(spokenQty('5 فيس'), null);
+  assert.equal(toLatin('سيما ٢'), 'sima 2'); assert.ok(!hasArabic(toLatin('مقبض الباب')));
+});

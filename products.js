@@ -135,6 +135,7 @@ export function productsApi(ctx) {
         }
         if (!Object.keys(patch).length) return p;
         patch.updated_at = ctx.now().toISOString();
+        if (patch.name !== undefined || patch.sku !== undefined) patch.cat_at = ctx.now().toISOString();
         const u = await tx.update('products', id, patch);
         if ((patch.purchase_price ?? p.purchase_price) !== p.purchase_price || (patch.sale_price ?? p.sale_price) !== p.sale_price) {
           await tx.insert('price_history', { id: ctx.ids(), product_id: id, old_purchase_price: p.purchase_price,
@@ -250,7 +251,7 @@ export function productsApi(ctx) {
           if (nameKey(p.name) === nameKey(want)) continue;
           if (![e.fr, e.ar].some((n) => n && nameKey(n) === nameKey(p.name))) continue;                  // renamed by the shop: not touched
           if (used.has(nameKey(want))) continue;
-          const u = await tx.update('products', p.id, { name: want, updated_at: t });
+          const u = await tx.update('products', p.id, { name: want, cat_at: t, updated_at: t });
           used.delete(nameKey(p.name)); used.add(nameKey(want)); renamed++;
           await audit(ctx, tx, 'update', 'products', p.id, p, u);
           const words = splitSynonyms([...(syn.get(p.id) || []), p.name].join('\n')).filter((w) => normText(w) !== normText(want));

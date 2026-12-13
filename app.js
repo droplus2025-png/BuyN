@@ -6,7 +6,9 @@ import { SUPABASE } from './sync-config.js';
 import { renderLinkDevice, renderAdopting, NOTICE_KEY } from './ui-sync.js';
 import { APP_VERSION } from './version.js';
 import './viewport.js';
-import { STORE_ID, dbName, listStores, recoverStores, rememberName } from './stores.js';
+import { holdSingleWindow, startOtherStore, touchesCatalogue } from './background.js';
+import { shareCatalog } from './catalog.js';
+import { STORE_ID, dbName, listStores, recoverStores, rememberName, selectStore } from './stores.js';
 import './inputs.js';
 import { toast } from './ui-core.js';
 import { renderLogin, renderSetup } from './ui-login.js';
@@ -49,11 +51,19 @@ app.startSession = async (session) => {
   app.session = session;
   app.engine = createEngine({ store: app.store, session, deviceId, mainOnly: () => app.sync?.role !== 'secondary' });
   await app.engine.settings.init();
+  await shareWithOtherStore().catch((e) => { console.error(e); toast('تعذّرت مشاركة قائمة المنتجات بين المتجرين', true, 4000); });
   await app.engine.products.seedDictionary().catch(() => {});                      // a new shop gets the products of the dictionary (owner only, once per dictionary version)
   app.cfg = await app.engine.settings.get();
   rememberName(app.cfg.store_name);
   app.go('home');
 };
+// shared catalogue of the two shops. A linked secondary device never does it: its main device does, then synchronises.
+async function shareWithOtherStore() {
+  const other = listStores().find((s) => !s.current);
+  if (!other || app.sync?.role === 'secondary') return;
+  const r = await shareCatalog(await (await openPersist(dbName(other.id))).load(), app.store);
+  if (r.conflicts.length) toast(`${r.conflicts.length} منتج لم يُنسخ لأن رقمه أو اسمه مستعمل لمنتج آخر: ${r.conflicts.slice(0, 3).join('، ')}`, true, 6000);
+}
 app.refreshCfg = async () => { app.cfg = await app.engine.settings.get(); rememberName(app.cfg.store_name); };
 app.logout = () => {
   app.session = null; app.engine = null; app.cfg = null;
@@ -76,14 +86,28 @@ async function checkUpdate() {
 function applyUpdate() { toast('تم تحديث البرنامج'); setTimeout(() => location.reload(), 600); }
 
 const TEST_CODE = 'buyN-open';          // code used by the test versions (no sign-in): never accepted as a real password
+const STATE = { idle: 'متزامن ✓', syncing: 'يُزامن…', offline: 'بدون إنترنت', error: 'خطأ في المزامنة', badcode: 'رمز الربط غير صحيح', off: 'غير مربوط بأجهزة' };
+const otherText = () => (app.other ? `${app.other.name}: ${STATE[app.other.state] || ''}${app.other.pending ? ` (${app.other.pending} بانتظار الإرسال)` : ''}` : '');
+app.otherText = otherText;
 async function boot() {
+  if (!(await holdSingleWindow())) {
+    document.getElementById('app').innerHTML = '<div class="center"><div>البرنامج مفتوح في نافذة أخرى. أغلقها ثم أعد المحاولة.</div><button class="btn gold" id="retry">إعادة المحاولة</button></div>';
+    document.getElementById('retry').onclick = () => location.reload();
+    return;
+  }
   const persist = await openPersist(dbName());
   const state = await persist.load();
   await recoverStores();
+  // a secondary device stays on the shop it is linked to
+  const other = listStores().find((s) => !s.current);
+  app.otherRole = other ? await (await openPersist(dbName(other.id))).meta.get('role', null) : null;
+  const myRole = await persist.meta.get('role', null);
+  if (app.otherRole === 'secondary' && myRole !== 'secondary' && myRole !== 'main') { selectStore(other.id); location.reload(); return; }
   app.persist = persist;
   // every write goes to disk first; on the MAIN device, clearing tables or restoring a backup also tells the sync to replace the server copy
   const persistAndNote = async (changes, opts) => {
     await persist.persist(changes, opts);
+    if (touchesCatalogue(changes)) app.catalogueChanged?.();
     if (!opts?.remote && changes.some((c) => c.op === 'wipe' || c.op === 'clear')) app.sync?.noteBigChange().catch(() => {});
   };
   app.store = createMemoryStore(Object.keys(state).length ? state : undefined, { persist: persistAndNote });
@@ -91,6 +115,9 @@ async function boot() {
     transport: SUPABASE.url && SUPABASE.key ? supabaseTransport(SUPABASE) : null,
     onDetached: () => { sessionStorage.setItem(NOTICE_KEY, 'تم فصل هذا الجهاز ومُسحت كل بياناته'); location.reload(); } });
   await app.sync.start();
+  startOtherStore(app, { deviceId, transport: SUPABASE.url && SUPABASE.key ? supabaseTransport(SUPABASE) : null,
+    onConflicts: (n) => toast(`${n} منتج برقم أو اسم متعارض بين المتجرين لم يُنسخ`, true, 5000),
+    onStatus: (other, st) => { app.other = { name: other.name, ...st }; const el = document.getElementById('otherStore'); if (el) el.textContent = otherText(); } }).catch((e) => console.error(e));
   const notice = sessionStorage.getItem(NOTICE_KEY); if (notice) { sessionStorage.removeItem(NOTICE_KEY); setTimeout(() => toast(notice, false, 4500), 400); }
   app.auth = createAuth({ store: app.store, deviceId });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
