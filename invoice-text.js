@@ -32,7 +32,7 @@ export function renderInvoice({ invoice: i, lines = [], party = null, parentNo =
 
   const total = `${L.total} : ${fmtMoney(i.total)}${cur}`;
   out.push(t.bold_total ? bold(total) : total);
-  if (i.type === 'sale' && i.credit_amount > 0) out.push(`${L.paid} : ${fmtMoney(i.paid)}${cur}`, `${L.remaining} : ${fmtMoney(i.credit_amount)}${cur}`);
+  if ((i.type === 'sale' || i.type === 'quick_sale') && i.credit_amount > 0) out.push(`${L.paid} : ${fmtMoney(i.paid)}${cur}`, `${L.remaining} : ${fmtMoney(i.credit_amount)}${cur}`);
   out.push(sep);
   if (t.show_phone && s.store_phone) out.push(`${L.phone} : ${s.store_phone}`);
   if (t.show_address && s.store_address) out.push(`${L.address} : ${s.store_address}`);

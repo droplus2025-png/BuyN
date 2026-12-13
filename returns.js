@@ -49,15 +49,17 @@ export function returnsApi(ctx) {
         }
         const total = lines.reduce((a, l) => a + lineCents(l.qty, l.unit_price), 0);
         const costTotal = lines.reduce((a, l) => a + lineCents(l.qty, l.unit_cost), 0);
-        const open = await remainingDebt(tx, parent);
+        // the debt of a detailed quick sale sits on the quick sale itself, not on its detail invoice
+        const owed = parent.type === 'quick_detail' ? await tx.get('invoices', parent.parent_invoice_id) : parent;
+        const open = await remainingDebt(tx, owed);
         const credit = Math.min(total, open), refund = total - credit;
         const stock = lines.map((l, i) => l.kind === 'product' ? { line: i, product_id: l.product_id, reason: 'return_customer', qty_delta: l.qty, ...(ext.has(i) ? { unit_cost: extCost.get(i) } : {}) } : null).filter(Boolean);
         const res = await postInvoice(ctx, tx, {
-          type: 'return_customer', customer_id: parent.customer_id, parent_invoice_id: parent.id,
+          type: 'return_customer', customer_id: owed.customer_id || parent.customer_id, parent_invoice_id: parent.id,
           total, paid: refund, credit_amount: credit, cash_effect: -refund,
           cost_total: costTotal, profit: -(total - costTotal), lines, stock,
-          debt: credit > 0 ? [{ customer_id: parent.customer_id, amount: -credit }] : [],
-          settlements: credit > 0 ? [{ target_invoice_id: parent.id, amount: credit, kind: 'return' }] : [],
+          debt: credit > 0 ? [{ customer_id: owed.customer_id, amount: -credit }] : [],
+          settlements: credit > 0 ? [{ target_invoice_id: owed.id, amount: credit, kind: 'return' }] : [],
         });
         await markModified(ctx, tx, parent);
         return { ...res, debt_reduced: credit, refunded: refund };

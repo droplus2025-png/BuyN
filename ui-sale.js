@@ -257,11 +257,11 @@ export async function renderSale(app) {   // "بيع بالفاتورة": the no
   };
   $('#pay').onclick = onPay;
   async function payQuick() {
-    const w = await payWindow(app, { total: quickCents(), canDebt: false });
+    const w = await payWindow(app, { total: quickCents() });
     if (!w) return;
     busy = true; refreshTotals();
     try {
-      const r = await eng.quickSale(quick, w.customer);
+      const r = await eng.quickSale(quick, w.customer, w.paid);
       showStrip({ ms: 3500, html: `✔ ${esc(r.invoice.invoice_no)} · <b>${money(r.invoice.total)}</b>` }); quick = '';
       afterSale(app, r, w.act);
     } catch (e) { toast(errText(e), true, 3500); }

@@ -68,7 +68,7 @@ export function salesApi(ctx) {
 
     // keypad sale: only an amount. Nothing is deducted from the till; the whole price is added.
     // Only the configured % (Administration) counts as profit in the reports.
-    async quickSale(amount, customer) {
+    async quickSale(amount, customer, paidNow) {
       ctx.access.require('quick_sale');
       return store.transaction(async (tx) => {
         const total = parseMoney(amount, 'amount');
@@ -78,10 +78,10 @@ export function salesApi(ctx) {
         const price4 = total * 100;
         const cost4 = quickCost4(price4, pctH);
         const costTotal = lineCents(1000, cost4);
-        // optional customer (name + phone typed on the sale screen): only for the archive, a quick sale is always paid in full
-        const cust = customer && customer.name && customer.phone ? await findOrCreateParty(ctx, tx, 'customers', customer) : null;
+        const { cust, paid, credit } = await settle(ctx, tx, total, paidNow, customer);
         return postInvoice(ctx, tx, {
-          type: 'quick_sale', customer_id: cust?.id, total, paid: total, credit_amount: 0, cash_effect: total,
+          type: 'quick_sale', customer_id: cust?.id, total, paid, credit_amount: credit, cash_effect: paid,
+          debt: credit > 0 ? [{ customer_id: cust.id, amount: credit }] : [],
           cost_total: costTotal, profit: total - costTotal, profit_pct_applied: pctH / 100,
           lines: [{ kind: 'quick', name: 'بيع سريع', qty: 1000, unit_price: price4, unit_cost: cost4 }],
         });
@@ -107,10 +107,10 @@ export function salesApi(ctx) {
         const total = lines.reduce((a, l) => a + lineCents(l.qty, l.unit_price), 0);
         if (total <= 0) fail('BAD_NUMBER', 'Amount must be positive');
         const costTotal = lines.reduce((a, l) => a + lineCents(l.qty, l.unit_cost), 0);
-        const c = input.customer;
-        const cust = c && c.name && c.phone ? await findOrCreateParty(ctx, tx, 'customers', c) : null;
+        const { cust, paid, credit } = await settle(ctx, tx, total, input.paid, input.customer);
         return postInvoice(ctx, tx, {
-          type: 'quick_sale', customer_id: cust?.id, total, paid: total, credit_amount: 0, cash_effect: total,
+          type: 'quick_sale', customer_id: cust?.id, total, paid, credit_amount: credit, cash_effect: paid,
+          debt: credit > 0 ? [{ customer_id: cust.id, amount: credit }] : [],
           cost_total: costTotal, profit: total - costTotal, profit_pct_applied: pctH / 100, lines,
         });
       });
@@ -118,3 +118,12 @@ export function salesApi(ctx) {
   };
 }
 export { cashBalance };
+// quick sale: what is not paid now is a debt, and a debt always needs a name and a phone
+async function settle(ctx, tx, total, paidNow, c) {
+  const paid = paidNow === undefined || paidNow === null || paidNow === '' ? total : Math.min(parseMoney(paidNow, 'paid'), total);
+  if (paid < 0) fail('BAD_NUMBER', 'Paid cannot be negative');
+  const credit = total - paid;
+  const cust = c && c.name && c.phone ? await findOrCreateParty(ctx, tx, 'customers', c) : null;
+  if (credit > 0 && !cust) fail('CUSTOMER_REQUIRED', 'Name and phone are required for a credit sale');
+  return { cust, paid, credit };
+}

@@ -9,7 +9,7 @@ import { entryHash, headKey, GENESIS } from './seal.js';
 
 const STOCK_SIGN = { sale: -1, quick_detail: -1, purchase: 1, return_customer: 1, return_supplier: -1 };
 export const GOODS_TYPES = new Set(['sale', 'quick_sale', 'quick_detail', 'purchase', 'return_customer', 'return_supplier']);
-const DEBT_TYPES = new Set(['sale', 'purchase', 'opening_debt_customer', 'opening_debt_supplier']);
+const DEBT_TYPES = new Set(['sale', 'quick_sale', 'purchase', 'opening_debt_customer', 'opening_debt_supplier']);
 const INCOMING = new Set(['purchase', 'initial', 'import']);
 
 export const getSetting = async (tx, key, dflt) => { const s = await tx.get('settings', key); return s ? s.value : dflt; };
@@ -102,7 +102,7 @@ export async function remainingDebt(tx, inv) {
 
 // open invoices of a party, oldest first (FIFO)
 export async function openInvoices(tx, { customer_id, supplier_id }) {
-  const types = customer_id ? ['sale', 'opening_debt_customer'] : ['purchase', 'opening_debt_supplier'];
+  const types = customer_id ? ['sale', 'quick_sale', 'opening_debt_customer'] : ['purchase', 'opening_debt_supplier'];
   const invs = (await tx.find('invoices', i => types.includes(i.type) && i.credit_amount > 0
     && (customer_id ? i.customer_id === customer_id : i.supplier_id === supplier_id)))
     .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.invoice_no.localeCompare(b.invoice_no));
@@ -140,7 +140,7 @@ export async function checkInvoice(tx, id) {
   const cash = (await tx.find('cash_ledger', c => c.invoice_id === id)).reduce((a, c) => a + c.amount, 0);
   if (cash !== i.cash_effect) fail('CHECK_FAILED', `Invoice ${no}: cash ledger ${cash} <> cash_effect ${i.cash_effect}`);
 
-  const expDebt = (i.type === 'sale' || i.type === 'purchase' || i.type.startsWith('opening_debt')) ? i.credit_amount
+  const expDebt = (i.type === 'sale' || i.type === 'quick_sale' || i.type === 'purchase' || i.type.startsWith('opening_debt')) ? i.credit_amount
     : (i.type === 'collect' || i.type === 'pay_supplier') ? -i.paid
     : (i.type === 'return_customer' || i.type === 'return_supplier') ? -i.credit_amount : 0;
   const debts = await tx.find('debt_ledger', d => d.invoice_id === id);

@@ -239,12 +239,12 @@ export async function renderPc(app) {
   // ---- pay: the same window as every sale screen (ui-core.js). Quick sale: paid in full (no debt).
   async function pay() {
     if (busy || total() <= 0) return;
-    const w = await payWindow(app, { total: total(), canDebt: mode !== 'quick' });
+    const w = await payWindow(app, { total: total() });
     if (!w) return;
     busy = true;
     try {
       if (mode === 'quick') {
-        const r = await eng.calcSale({ lines, customer: w.customer });
+        const r = await eng.calcSale({ lines, customer: w.customer, paid: w.paid });
         showStrip({ ms: 6000, html: `✔ ${esc(r.invoice.invoice_no)} · <b>${money(r.invoice.total)}</b>`, actions: [{ label: 'التفاصيل', cls: 'gold', onClick: () => { document.body.classList.remove('pcmode'); app.go('invoices', { open: r.invoice.id }); } }] });
         lines = []; refreshPending();
         afterSale(app, r, w.act);

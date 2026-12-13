@@ -153,11 +153,11 @@ export async function renderCalc(app) {
     if (busy) return;
     if (expr) return commit();                                       // something typed but not committed: act like "="
     if (!lines.length || total() <= 0) return;
-    const w = await payWindow(app, { total: total(), canDebt: false });
+    const w = await payWindow(app, { total: total() });
     if (!w) return;
     busy = true; paint();
     try {
-      const r = await eng.calcSale({ lines, customer: w.customer });
+      const r = await eng.calcSale({ lines, customer: w.customer, paid: w.paid });
       showStrip({ ms: 6000, html: `✔ ${esc(r.invoice.invoice_no)} · <b>${money(r.invoice.total)}</b> · ${r.lines.length} أسطر`,
         actions: [{ label: 'التفاصيل', cls: 'gold', onClick: () => app.go('invoices', { open: r.invoice.id }) }] });
       lines = []; last = ''; expr = '';
