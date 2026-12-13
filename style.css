@@ -508,3 +508,9 @@ svg.trend{display:block;touch-action:manipulation;cursor:pointer}
 .accbody{margin-top:6px}
 .accbody[hidden]{display:none!important}
 .accbody > .grp:first-child{display:none}
+
+/* long calculations stay fully visible: wrap, shrink, then scroll */
+.c-disp{flex-direction:column;align-items:stretch;justify-content:center;gap:0}
+.c-expr{flex:0 0 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.25;max-height:5em;overflow-y:auto}
+.c-expr.long{font-size:1.45rem}
+.c-expr.xlong{font-size:1.15rem}

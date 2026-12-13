@@ -35,7 +35,10 @@ export async function renderCalc(app) {
   // ---------------------------------------------------------------- display
   function paint() {
     const shown = expr.replace(/-/g, '−');
-    $('#expr').textContent = shown || '0';
+    const ex = $('#expr');
+    ex.textContent = shown.replace(/([+×÷−])/g, '$1\u200B') || '0';   // long sums wrap after an operator, never cut
+    ex.classList.toggle('long', shown.length > 14); ex.classList.toggle('xlong', shown.length > 30);
+    ex.scrollTop = ex.scrollHeight;
     $('#expr').classList.toggle('empty', !expr);
     $('#tot').textContent = money(total());
     $('#pay').disabled = busy || !lines.length || total() <= 0;

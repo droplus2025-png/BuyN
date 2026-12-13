@@ -126,7 +126,7 @@ export async function renderPc(app) {
   $('#note').onclick = () => { if ($('#note').classList.contains('link')) app.go('invoices', { filter: 'pending' }); };
   function paint() {
     Object.assign(S, { mode, expr, lines, cart, query, kb }); try { localStorage.setItem(scoped('buyn_mode'), mode); } catch { /* private mode */ }
-    if (!typing) disp.value = text() || '0';
+    if (!typing) { disp.value = text() || '0'; disp.scrollLeft = disp.scrollWidth; }
     disp.classList.toggle('empty', !text());
     document.querySelectorAll('.modes button[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
     const mic = $('#micpc'); if (mic) mic.style.visibility = mode === 'inv' ? 'visible' : 'hidden';
