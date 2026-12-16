@@ -3,6 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no,interactive-widget=resizes-content">
+<script>
+// Tablet = computer layout: a screen whose short side is 560+ css px (not a phone) is given a 1024 px wide page,
+// so the app opens exactly as on a computer. ?layout=phone turns it off on this device, ?layout=pc turns it back on.
+(function () {
+  try {
+    var q = /[?&]layout=(phone|pc)/.exec(location.search);
+    if (q) { localStorage.setItem('buyn_layout', q[1]); history.replaceState(null, '', location.pathname); }
+    var s = Math.min(screen.width, screen.height);
+    if (localStorage.getItem('buyn_layout') !== 'phone' && s >= 560 && screen.width < 1024) {
+      document.querySelector('meta[name=viewport]').setAttribute('content', 'width=1024,viewport-fit=cover,user-scalable=no');
+    }
+  } catch (e) { /* keep the normal layout */ }
+})();
+</script>
 <meta name="theme-color" content="#002e90">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
