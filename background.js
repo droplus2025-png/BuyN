@@ -10,8 +10,11 @@ import { listStores, dbName, scoped } from './stores.js';
 export async function holdSingleWindow() {
   if (!navigator.locks) return true;                       // old browser: as before
   return new Promise((resolve) => {
-    navigator.locks.request('buyn-app', { signal: AbortSignal.timeout(2500) }, () => { resolve(true); return new Promise(() => {}); })
-      .catch(() => resolve(false));
+    try {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 2500);   // (AbortSignal.timeout does not exist in older Chrome)
+      navigator.locks.request('buyn-app', { signal: ctl.signal }, () => { clearTimeout(timer); resolve(true); return new Promise(() => {}); })
+        .catch((e) => resolve(e?.name !== 'AbortError'));  // only "another window holds it" blocks; any other failure never stops the app
+    } catch { resolve(true); }
   });
 }
 
